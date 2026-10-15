@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../providers/topic_provider.dart';
+import 'listening_exercise_screen.dart';
 
 class TopicDetailScreen extends StatefulWidget {
   final String topicId;
@@ -323,12 +324,20 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
                             const SizedBox(height: 12),
                             ElevatedButton(
                               onPressed: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Bài tập "${ex.title}" sẽ được kích hoạt ở mốc tiếp theo.'),
-                                    duration: const Duration(seconds: 2),
-                                  ),
-                                );
+                                if (ex.isListening) {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => ListeningExerciseScreen(exercise: ex),
+                                    ),
+                                  );
+                                } else {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text('Bài luyện nói Shadowing "${ex.title}" sẽ được kích hoạt ở mốc M8.'),
+                                      duration: const Duration(seconds: 2),
+                                    ),
+                                  );
+                                }
                               },
                               style: ElevatedButton.styleFrom(
                                 minimumSize: const Size(double.infinity, 38),

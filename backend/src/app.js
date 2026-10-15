@@ -13,6 +13,7 @@ const adminAudioRoutes = require('./modules/audio/admin-audio.routes');
 const studentTopicRoutes = require('./modules/topics/topic.routes');
 const studentExerciseRoutes = require('./modules/exercises/exercise.routes');
 const studentAudioRoutes = require('./modules/audio/audio.routes');
+const attemptRoutes = require('./modules/attempts/attempt.routes');
 
 const app = express();
 
@@ -70,10 +71,11 @@ app.use('/api/v1/admin/topics', adminTopicRoutes);
 app.use('/api/v1/admin/exercises', adminExerciseRoutes);
 app.use('/api/v1/admin/audio', adminAudioRoutes);
 
-// API v1 Modules (Student Content)
+// API v1 Modules (Student Content & Practice)
 app.use('/api/v1/topics', studentTopicRoutes);
 app.use('/api/v1/exercises', studentExerciseRoutes);
 app.use('/api/v1/audio', studentAudioRoutes);
+app.use('/api/v1/attempts', attemptRoutes);
 
 // 404 handler
 app.use(notFoundHandler);

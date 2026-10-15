@@ -27,4 +27,7 @@ class ApiEndpoints {
   static String topicDetail(String id) => '$baseUrl/topics/$id';
   static String exerciseDetail(String id) => '$baseUrl/exercises/$id';
   static String audioStream(String id) => '$baseUrl/audio/$id';
+
+  // Attempt & Practice endpoints (M6)
+  static String get listeningAttempt => '$baseUrl/attempts/listening';
 }

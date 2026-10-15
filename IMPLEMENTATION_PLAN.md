@@ -161,9 +161,18 @@ Lưu ý `Pixel_5`: backend host truy cập qua `10.0.2.2`; cần bật micro hos
   - `flutter test`: 4/4 tests passed (Models & Data Integrity, speaking shadowing config, widget test AuthGate).
   - Backend `npm test`: 38/38 tests passed (6 test suites).
 
-### M6 — Luyện nghe end-to-end
-- Việc: `attempts`, `POST /attempts/listening` (chấm xác định, idempotency), màn nghe + kết quả.
-- Test: chấm MCQ/điền từ (chuẩn hóa, biến thể); gửi lặp → một bản ghi; `409` khi nội dung khác; chạy trên `Pixel_5`.
+### M6 — Luyện nghe end-to-end [HOÀN THÀNH]
+- Việc đã xong: 
+  - Backend: Mongoose model `Attempt` theo `DATABASE.md §5.6` (`userId`, `exerciseId`, `topicId`, `submissionId`, `requestFingerprint`, `answers`, `result`, `itemResults`); engine chấm điểm xác định cho bài nghe MCQ và bài điền từ (chuẩn hóa trim, lowercase, dấu câu, chấp nhận biến thể `acceptedVariants`).
+  - Cơ chế Idempotency: Unique index `{ userId: 1, submissionId: 1 }`; cùng `submissionId` và nội dung fingerprint -> trả về kết quả cũ (không nhân đôi bản ghi); khác fingerprint -> trả `409 SUBMISSION_CONFLICT`.
+  - Endpoint `POST /api/v1/attempts/listening` yêu cầu sinh viên đăng nhập (`requireAuth`).
+  - Flutter Mobile App:
+    - Tích hợp `audioplayers` (stream audio từ backend `GET /audio/:id`) và `uuid` (sinh submissionId).
+    - `ListeningExerciseScreen`: Trình phát âm thanh tiện lợi (Play/Pause, tua 5s, kéo thanh thời lượng); hiển thị câu hỏi trắc nghiệm MCQ (Radio buttons) và điền từ (TextFormField); cảnh báo khi chưa làm hết câu; gửi bài nộp an toàn.
+    - `ListeningResultScreen`: Hiển thị tỉ lệ phần trăm, màu sắc trực quan theo mức điểm, thống kê chi tiết đáp án của sinh viên, đáp án chuẩn và lời giải thích chuyên ngành kiến trúc; hỗ trợ làm lại bài hoặc quay về chủ đề.
+- Kiểm tra thực tế:
+  - Backend: 47/47 tests passed (bao gồm 9 tests chuyên biệt cho nộp bài nghe, chấm điểm và idempotency trong `tests/attempts-listening.test.js`).
+  - Mobile: `flutter analyze` 0 issues; `flutter test` 5/5 tests passed (Model Attempt, UserModel, TopicModel, ExerciseModel, AuthGate).
 
 ### M7 — Lịch sử, tiến độ, xóa dữ liệu và đề xuất
 - Việc: `GET /attempts`, `DELETE /attempts/:id`, `DELETE /attempts` (sinh viên xóa lịch sử với xác nhận), `GET /progress/summary` (tự động tính lại từ attempts còn lại), `GET /recommendations/next`; màn Tiến độ, Lịch sử (kèm nút xóa/dialog xác nhận), thẻ đề xuất.
@@ -218,33 +227,25 @@ Tóm tắt các điểm còn mở:
 
 ## 8. Trạng thái và bàn giao
 
-**Cập nhật: 2026-10-15 (vòng 7 — hoàn thành M5)**
+**Cập nhật: 2026-10-15 (vòng 8 — hoàn thành M6)**
 
-- **Giai đoạn:** M5 (Flutter nền) [HOÀN THÀNH]. Chuẩn bị sang M6 (Luyện nghe end-to-end).
+- **Giai đoạn:** M6 (Luyện nghe end-to-end) [HOÀN THÀNH]. Chuẩn bị sang M7 (Lịch sử, tiến độ, xóa dữ liệu và đề xuất).
 - **File đã tạo/thay đổi:** 
-  - `student_app/pubspec.yaml` (dependencies: http, flutter_secure_storage, provider, shared_preferences)
-  - `student_app/android/app/src/main/AndroidManifest.xml` (thêm quyền INTERNET)
-  - `student_app/android/app/src/debug/AndroidManifest.xml` (thêm usesCleartextTraffic="true" cho kết nối máy ảo 10.0.2.2)
-  - `student_app/lib/core/constants/api_endpoints.dart` (URL động cho Android emulator 10.0.2.2 và localhost)
-  - `student_app/lib/core/theme/app_theme.dart` (Material 3 Theme, Blueprint Blue, text, border, button)
-  - `student_app/lib/core/storage/storage_service.dart` (Lưu token access/refresh/user, fallback an toàn)
-  - `student_app/lib/core/api/api_client.dart` (HTTP client có tự xoay vòng token, timeout 15s, bắt SocketException)
-  - `student_app/lib/models/user_model.dart`, `topic_model.dart`, `exercise_model.dart` (Bảo toàn dữ liệu, ẩn đáp án)
-  - `student_app/lib/providers/auth_provider.dart` (Quản lý trạng thái đăng nhập, cờ mustChangePassword)
-  - `student_app/lib/providers/topic_provider.dart` (Tải danh sách chủ đề đã công bố và chi tiết bài học)
-  - `student_app/lib/screens/auth/login_screen.dart` (Đăng nhập sinh viên)
-  - `student_app/lib/screens/auth/change_password_screen.dart` (Bắt buộc đổi mật khẩu lần đầu)
-  - `student_app/lib/screens/main_navigation_screen.dart` (Thanh điều hướng 4 tab)
-  - `student_app/lib/screens/home/home_screen.dart` (Trang chủ)
-  - `student_app/lib/screens/learn/learn_screen.dart` (Kho học liệu)
-  - `student_app/lib/screens/learn/topic_detail_screen.dart` (Chi tiết chủ đề và danh sách bài tập)
-  - `student_app/lib/screens/progress/progress_screen.dart` (Tiến độ thực tế khởi đầu)
-  - `student_app/lib/screens/profile/profile_screen.dart` (Hồ sơ, đổi pass, đăng xuất)
-  - `student_app/lib/main.dart` (AuthGate và root provider)
-  - `student_app/test/models_and_auth_test.dart`, `student_app/test/widget_test.dart`
-  - `.gitignore` (sửa /storage/ để không bỏ qua student_app/lib/core/storage/)
+  - `backend/src/modules/attempts/attempt.model.js` (Mongoose schema cho Attempts theo DATABASE.md §5.6)
+  - `backend/src/modules/attempts/attempt.service.js` (Chấm điểm xác định cho MCQ & Điền từ, hash fingerprint, idempotency)
+  - `backend/src/modules/attempts/attempt.controller.js` (Xử lý request POST /attempts/listening)
+  - `backend/src/modules/attempts/attempt.routes.js` (Định tuyến API với requireAuth)
+  - `backend/src/app.js` (Đăng ký route /api/v1/attempts)
+  - `backend/tests/attempts-listening.test.js` (9 tests chấm điểm, biến thể, idempotency, conflict guard)
+  - `student_app/pubspec.yaml` (thêm audioplayers, uuid)
+  - `student_app/lib/models/attempt_model.dart` (AttemptModel, AttemptResult, AttemptItemResult)
+  - `student_app/lib/core/constants/api_endpoints.dart` (thêm listeningAttempt endpoint)
+  - `student_app/lib/screens/learn/listening_exercise_screen.dart` (Trình phát audio, form làm bài MCQ/điền từ, nộp bài)
+  - `student_app/lib/screens/learn/listening_result_screen.dart` (Hiển thị điểm số, giải thích chi tiết đáp án)
+  - `student_app/lib/screens/learn/topic_detail_screen.dart` (Kích hoạt nút Bắt đầu nghe)
+  - `student_app/test/models_and_auth_test.dart` (Bổ sung test AttemptModel parse JSON)
 - **Lệnh đã chạy & kết quả:**
+  - `npm test` trong `backend/`: 47/47 tests passed (100% passed trên 7 test suites).
   - `flutter analyze` trong `student_app/`: No issues found! (0 warnings, 0 errors).
-  - `flutter test` trong `student_app/`: 4/4 tests passed (100% passed).
-  - `npm test` trong `backend/`: 38/38 tests passed (100% passed trên 6 test suites).
-- **Bước tiếp theo nhỏ nhất:** Triển khai **M6 — Luyện nghe end-to-end**: Xây dựng backend model và API chấm điểm lượt nghe (`attempts`, `POST /api/v1/attempts/listening`), cơ chế idempotency chống gửi lặp, và xây dựng giao diện làm bài nghe (MCQ & Điền từ), phát audio MP3 và hiển thị kết quả trên ứng dụng di động Flutter.
+  - `flutter test` trong `student_app/`: 5/5 tests passed (100% passed).
+- **Bước tiếp theo nhỏ nhất:** Triển khai **M7 — Lịch sử, tiến độ, xóa dữ liệu và đề xuất**: Xây dựng các API sinh viên xem lịch sử (`GET /api/v1/attempts`), xóa lịch sử từng bài/toàn bộ (`DELETE /api/v1/attempts/:id`), tổng hợp tiến độ động (`GET /api/v1/progress/summary`) và thuật toán đề xuất bài tiếp theo theo quy tắc biên 59/60, 84/85 (`GET /api/v1/recommendations/next`); hiển thị tiến độ và lịch sử trên ứng dụng Flutter.

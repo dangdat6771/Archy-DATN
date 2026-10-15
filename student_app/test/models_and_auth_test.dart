@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:student_app/models/user_model.dart';
 import 'package:student_app/models/topic_model.dart';
 import 'package:student_app/models/exercise_model.dart';
+import 'package:student_app/models/attempt_model.dart';
 
 void main() {
   group('Models & Data Integrity Tests (M5)', () {
@@ -84,6 +85,41 @@ void main() {
       expect(exercise.speaking, isNotNull);
       expect(exercise.speaking!.targetText, 'This facade design optimizes natural daylight and ventilation.');
       expect(exercise.speaking!.maxSeconds, 30);
+    });
+
+    test('AttemptModel parse JSON chính xác kết quả chấm bài nghe và giải thích câu hỏi', () {
+      final json = {
+        'id': 'att_123',
+        'exerciseId': 'ex_1',
+        'topicId': 'top_1',
+        'skill': 'listening',
+        'type': 'listening_mcq',
+        'submissionId': 'sub_abc',
+        'status': 'completed',
+        'result': {
+          'correct': 2,
+          'total': 2,
+          'percent': 100,
+        },
+        'itemResults': [
+          {
+            'qid': 'q1',
+            'isCorrect': true,
+            'explanation': 'T-square is for technical drawings',
+            'studentAnswer': 'T-square',
+            'correctAnswers': ['T-square'],
+          }
+        ],
+        'submittedAt': '2026-10-15T20:00:00.000Z',
+      };
+
+      final attempt = AttemptModel.fromJson(json);
+      expect(attempt.id, 'att_123');
+      expect(attempt.skill, 'listening');
+      expect(attempt.result.percent, 100);
+      expect(attempt.itemResults.length, 1);
+      expect(attempt.itemResults.first.isCorrect, true);
+      expect(attempt.itemResults.first.explanation, 'T-square is for technical drawings');
     });
   });
 }
