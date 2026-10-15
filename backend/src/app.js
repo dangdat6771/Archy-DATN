@@ -14,6 +14,8 @@ const studentTopicRoutes = require('./modules/topics/topic.routes');
 const studentExerciseRoutes = require('./modules/exercises/exercise.routes');
 const studentAudioRoutes = require('./modules/audio/audio.routes');
 const attemptRoutes = require('./modules/attempts/attempt.routes');
+const progressRoutes = require('./modules/progress/progress.routes');
+const recommendationRoutes = require('./modules/recommendations/recommendation.routes');
 
 const app = express();
 
@@ -76,6 +78,8 @@ app.use('/api/v1/topics', studentTopicRoutes);
 app.use('/api/v1/exercises', studentExerciseRoutes);
 app.use('/api/v1/audio', studentAudioRoutes);
 app.use('/api/v1/attempts', attemptRoutes);
+app.use('/api/v1/progress', progressRoutes);
+app.use('/api/v1/recommendations', recommendationRoutes);
 
 // 404 handler
 app.use(notFoundHandler);

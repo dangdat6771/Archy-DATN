@@ -174,9 +174,23 @@ Lưu ý `Pixel_5`: backend host truy cập qua `10.0.2.2`; cần bật micro hos
   - Backend: 47/47 tests passed (bao gồm 9 tests chuyên biệt cho nộp bài nghe, chấm điểm và idempotency trong `tests/attempts-listening.test.js`).
   - Mobile: `flutter analyze` 0 issues; `flutter test` 5/5 tests passed (Model Attempt, UserModel, TopicModel, ExerciseModel, AuthGate).
 
-### M7 — Lịch sử, tiến độ, xóa dữ liệu và đề xuất
-- Việc: `GET /attempts`, `DELETE /attempts/:id`, `DELETE /attempts` (sinh viên xóa lịch sử với xác nhận), `GET /progress/summary` (tự động tính lại từ attempts còn lại), `GET /recommendations/next`; màn Tiến độ, Lịch sử (kèm nút xóa/dialog xác nhận), thẻ đề xuất.
-- Test (bắt buộc): từng nhánh quy tắc và biên 59/60, 84/85; không xem hoặc xóa được dữ liệu người khác; xóa attempt thành công và kiểm tra progress cập nhật lại chính xác.
+### M7 — Lịch sử, tiến độ, xóa dữ liệu và đề xuất [HOÀN THÀNH]
+- Việc đã xong:
+  - Backend:
+    - Lịch sử luyện tập: `GET /api/v1/attempts` (phân trang, lọc theo `skill`, `topicId`, sort theo `submittedAt: -1`), `GET /api/v1/attempts/:id` (chi tiết attempt, bảo vệ quyền riêng tư sinh viên khác trả về 404).
+    - Quyền tự quyết dữ liệu (DATABASE.md §6): `DELETE /api/v1/attempts/:id` (xóa 1 bài của chính mình), `DELETE /api/v1/attempts` (xóa toàn bộ lịch sử của chính mình với body `confirm: true`).
+    - Tiến độ động: `GET /api/v1/progress/summary` tính toán động từ collection `attempts` (tổng số bài hoàn thành, điểm trung bình %, tiến độ từng chủ đề, lịch sử 10 bài gần nhất). Không dùng số liệu giả, tự động cập nhật lại khi xóa attempts.
+    - Đề xuất bài học tiếp theo: `GET /api/v1/recommendations/next` triển khai thuật toán 6 quy tắc xác định theo API.md §6 (hằng số `LOW_SCORE = 60`, `HIGH_SCORE = 85`, `WINDOW = 10`), xử lý các nhánh `START`, `REVIEW_TOPIC` (ngưỡng biên < 60), `LEVEL_UP` (ngưỡng biên >= 85), `CONTINUE` (60-84), `PRACTICE_AGAIN`, `NO_CONTENT`.
+    - Test suite backend: `backend/tests/progress-recommendations.test.js` kiểm tra 14/14 tests passed (toàn bộ backend 61/61 tests passed trên 8 test suites).
+  - Mobile App Sinh viên (Flutter):
+    - Models: `ProgressSummaryModel`, `RecentAttemptItem`, `TopicProgressItem`, `RecommendationModel`, `RecommendedExercise`.
+    - API Client: Thêm method `delete` hỗ trợ body và token xác thực.
+    - State: `ProgressProvider` quản lý tải tiến độ, gợi ý học tiếp, xóa từng bài, xóa toàn bộ lịch sử.
+    - Trang chủ (`HomeScreen`): Thẻ "Gợi ý học tiếp" với badge trực quan, tên bài, chủ đề, level, lời giải thích (`reasonText`) và nút "Bắt đầu bài này".
+    - Màn hình Tiến độ (`ProgressScreen`): Thẻ thống kê thực tế, thanh tiến độ theo chủ đề, danh sách lịch sử bài làm gần đây, dialog xác nhận xóa từng bài và dialog cảnh báo xóa toàn bộ lịch sử.
+- Kiểm tra thực tế:
+  - Backend: 61/61 tests passed (100% passed trên 8 test suites).
+  - Mobile: `flutter analyze` 0 issues (No issues found!); `flutter test` 7/7 tests passed.
 
 ### M8 — Luyện nói shadowing với STT mock
 - Việc: màn chuẩn bị/ghi âm/xử lý; quyền micro; upload; adapter STT + `MockSttProvider`; so khớp từ; nhãn "chế độ thử nghiệm"; lỗi trung thực.
@@ -227,25 +241,30 @@ Tóm tắt các điểm còn mở:
 
 ## 8. Trạng thái và bàn giao
 
-**Cập nhật: 2026-10-15 (vòng 8 — hoàn thành M6)**
+**Cập nhật: 2026-10-15 (vòng 9 — hoàn thành M7)**
 
-- **Giai đoạn:** M6 (Luyện nghe end-to-end) [HOÀN THÀNH]. Chuẩn bị sang M7 (Lịch sử, tiến độ, xóa dữ liệu và đề xuất).
+- **Giai đoạn:** M7 (Lịch sử, tiến độ, xóa dữ liệu và đề xuất) [HOÀN THÀNH]. Chuẩn bị sang M8 (Luyện nói shadowing với STT mock).
 - **File đã tạo/thay đổi:** 
-  - `backend/src/modules/attempts/attempt.model.js` (Mongoose schema cho Attempts theo DATABASE.md §5.6)
-  - `backend/src/modules/attempts/attempt.service.js` (Chấm điểm xác định cho MCQ & Điền từ, hash fingerprint, idempotency)
-  - `backend/src/modules/attempts/attempt.controller.js` (Xử lý request POST /attempts/listening)
-  - `backend/src/modules/attempts/attempt.routes.js` (Định tuyến API với requireAuth)
-  - `backend/src/app.js` (Đăng ký route /api/v1/attempts)
-  - `backend/tests/attempts-listening.test.js` (9 tests chấm điểm, biến thể, idempotency, conflict guard)
-  - `student_app/pubspec.yaml` (thêm audioplayers, uuid)
-  - `student_app/lib/models/attempt_model.dart` (AttemptModel, AttemptResult, AttemptItemResult)
-  - `student_app/lib/core/constants/api_endpoints.dart` (thêm listeningAttempt endpoint)
-  - `student_app/lib/screens/learn/listening_exercise_screen.dart` (Trình phát audio, form làm bài MCQ/điền từ, nộp bài)
-  - `student_app/lib/screens/learn/listening_result_screen.dart` (Hiển thị điểm số, giải thích chi tiết đáp án)
-  - `student_app/lib/screens/learn/topic_detail_screen.dart` (Kích hoạt nút Bắt đầu nghe)
-  - `student_app/test/models_and_auth_test.dart` (Bổ sung test AttemptModel parse JSON)
+  - `backend/src/modules/attempts/attempt.service.js` (Bổ sung `getUserAttempts`, `getAttemptById`, `deleteAttemptById`, `deleteAllUserAttempts`)
+  - `backend/src/modules/attempts/attempt.controller.js` (Bổ sung các handler `listAttempts`, `getAttempt`, `deleteAttempt`, `deleteAllAttempts`)
+  - `backend/src/modules/attempts/attempt.routes.js` (Đăng ký routes `GET /`, `DELETE /`, `GET /:id`, `DELETE /:id`)
+  - `backend/src/modules/progress/progress.service.js` (Tính toán tiến độ động thực tế từ `attempts` và `exercises`)
+  - `backend/src/modules/progress/progress.controller.js` & `progress.routes.js` (Mount endpoint `GET /api/v1/progress/summary`)
+  - `backend/src/modules/recommendations/recommendation.service.js` (Thuật toán đề xuất bài học tiếp theo theo API.md §6: 6 quy tắc, các ngưỡng biên 59/60, 84/85)
+  - `backend/src/modules/recommendations/recommendation.controller.js` & `recommendation.routes.js` (Mount endpoint `GET /api/v1/recommendations/next`)
+  - `backend/src/app.js` (Đăng ký router `/api/v1/progress` và `/api/v1/recommendations`)
+  - `backend/tests/progress-recommendations.test.js` (14 tests kiểm thử toàn diện lịch sử, quyền sở hữu bản ghi, xóa dữ liệu, đồng bộ tiến độ và từng nhánh đề xuất)
+  - `student_app/lib/core/api/api_client.dart` (Thêm method `delete` có body và auth)
+  - `student_app/lib/core/constants/api_endpoints.dart` (Bổ sung endpoints M7)
+  - `student_app/lib/models/progress_summary_model.dart` (Mô hình dữ liệu tóm tắt tiến độ, tỷ lệ hoàn thành chủ đề, điểm trung bình)
+  - `student_app/lib/models/recommendation_model.dart` (Mô hình bài học đề xuất, badge hiển thị theo lý do)
+  - `student_app/lib/providers/progress_provider.dart` (Quản lý trạng thái tiến độ, gọi xóa bài tập/xóa toàn bộ lịch sử)
+  - `student_app/lib/main.dart` (Đăng ký `ProgressProvider` vào MultiProvider)
+  - `student_app/lib/screens/home/home_screen.dart` (Tích hợp thẻ "Gợi ý học tiếp" với điều hướng bài học)
+  - `student_app/lib/screens/progress/progress_screen.dart` (Giao diện tiến độ thực tế, danh sách lịch sử, dialog xác nhận xóa dữ liệu)
+  - `student_app/test/models_and_auth_test.dart` (Bổ sung test unit cho ProgressSummaryModel và RecommendationModel)
 - **Lệnh đã chạy & kết quả:**
-  - `npm test` trong `backend/`: 47/47 tests passed (100% passed trên 7 test suites).
+  - `npm test` trong `backend/`: 61/61 tests passed (100% passed trên 8 test suites).
   - `flutter analyze` trong `student_app/`: No issues found! (0 warnings, 0 errors).
-  - `flutter test` trong `student_app/`: 5/5 tests passed (100% passed).
-- **Bước tiếp theo nhỏ nhất:** Triển khai **M7 — Lịch sử, tiến độ, xóa dữ liệu và đề xuất**: Xây dựng các API sinh viên xem lịch sử (`GET /api/v1/attempts`), xóa lịch sử từng bài/toàn bộ (`DELETE /api/v1/attempts/:id`), tổng hợp tiến độ động (`GET /api/v1/progress/summary`) và thuật toán đề xuất bài tiếp theo theo quy tắc biên 59/60, 84/85 (`GET /api/v1/recommendations/next`); hiển thị tiến độ và lịch sử trên ứng dụng Flutter.
+  - `flutter test` trong `student_app/`: 7/7 tests passed (100% passed).
+- **Bước tiếp theo nhỏ nhất:** Triển khai **M8 — Luyện nói shadowing với STT mock**: Xây dựng màn hình chuẩn bị/ghi âm/xử lý luyện nói trên Flutter (xin quyền micro, ghi âm audio, gửi kèm submissionId); backend xây dựng `POST /api/v1/attempts/speaking` tích hợp adapter STT với `MockSttProvider` để so khớp từ với `targetText`, không chấm phát âm giả, phản hồi trung thực.

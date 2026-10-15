@@ -158,7 +158,100 @@ async function submitListening({ userId, exerciseId, submissionId, answers }) {
   };
 }
 
+/**
+ * Get user attempts history with pagination and filters
+ */
+async function getUserAttempts({ userId, page = 1, limit = 10, skill, topicId }) {
+  const pageNum = Math.max(1, parseInt(page, 10) || 1);
+  const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
+  const skip = (pageNum - 1) * limitNum;
+
+  const filter = { userId };
+  if (skill && ['listening', 'speaking'].includes(skill)) {
+    filter.skill = skill;
+  }
+  if (topicId) {
+    filter.topicId = topicId;
+  }
+
+  const [attempts, total] = await Promise.all([
+    Attempt.find(filter)
+      .sort({ submittedAt: -1 })
+      .skip(skip)
+      .limit(limitNum)
+      .populate('exerciseId', 'title type level instructions')
+      .populate('topicId', 'title level')
+      .lean(),
+    Attempt.countDocuments(filter),
+  ]);
+
+  return {
+    attempts,
+    meta: {
+      page: pageNum,
+      limit: limitNum,
+      total,
+      totalPages: Math.ceil(total / limitNum),
+    },
+  };
+}
+
+/**
+ * Get detail of a single attempt (strictly owned by userId)
+ */
+async function getAttemptById({ userId, attemptId }) {
+  const attempt = await Attempt.findOne({ _id: attemptId, userId })
+    .populate('exerciseId', 'title type level instructions')
+    .populate('topicId', 'title level')
+    .lean();
+
+  if (!attempt) {
+    throw new AppError('Không tìm thấy bản ghi luyện tập', 404, 'NOT_FOUND');
+  }
+
+  return attempt;
+}
+
+/**
+ * Delete a single attempt owned by user
+ */
+async function deleteAttemptById({ userId, attemptId }) {
+  const attempt = await Attempt.findOne({ _id: attemptId, userId });
+  if (!attempt) {
+    throw new AppError('Không tìm thấy bản ghi luyện tập', 404, 'NOT_FOUND');
+  }
+
+  await Attempt.deleteOne({ _id: attemptId, userId });
+
+  return {
+    deletedId: attemptId,
+  };
+}
+
+/**
+ * Delete all attempts of user (requires confirm = true)
+ */
+async function deleteAllUserAttempts({ userId, confirm }) {
+  if (confirm !== true) {
+    throw new AppError(
+      'Vui lòng xác nhận xóa toàn bộ lịch sử luyện tập bằng confirm: true',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+
+  const result = await Attempt.deleteMany({ userId });
+
+  return {
+    deletedCount: result.deletedCount,
+  };
+}
+
 module.exports = {
   submitListening,
   computeFingerprint,
+  getUserAttempts,
+  getAttemptById,
+  deleteAttemptById,
+  deleteAllUserAttempts,
 };

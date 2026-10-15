@@ -3,6 +3,8 @@ import 'package:student_app/models/user_model.dart';
 import 'package:student_app/models/topic_model.dart';
 import 'package:student_app/models/exercise_model.dart';
 import 'package:student_app/models/attempt_model.dart';
+import 'package:student_app/models/progress_summary_model.dart';
+import 'package:student_app/models/recommendation_model.dart';
 
 void main() {
   group('Models & Data Integrity Tests (M5)', () {
@@ -120,6 +122,74 @@ void main() {
       expect(attempt.itemResults.length, 1);
       expect(attempt.itemResults.first.isCorrect, true);
       expect(attempt.itemResults.first.explanation, 'T-square is for technical drawings');
+    });
+
+    test('ProgressSummaryModel parse JSON thống kê thực tế và tính điểm trung bình chính xác (M7)', () {
+      final json = {
+        'totalCompleted': 2,
+        'recent': [
+          {
+            'attemptId': 'att_1',
+            'exerciseId': 'ex_1',
+            'exerciseTitle': 'Studio Vocab',
+            'topicId': 'top_1',
+            'topicTitle': 'Architectural Studio',
+            'type': 'listening_mcq',
+            'percent': 80,
+            'submittedAt': '2026-10-15T21:00:00.000Z',
+          },
+          {
+            'attemptId': 'att_2',
+            'exerciseId': 'ex_2',
+            'exerciseTitle': 'Drafting Tools',
+            'topicId': 'top_1',
+            'topicTitle': 'Architectural Studio',
+            'type': 'listening_fill_blank',
+            'percent': 60,
+            'submittedAt': '2026-10-15T21:10:00.000Z',
+          },
+        ],
+        'byTopic': [
+          {
+            'topicId': 'top_1',
+            'title': 'Architectural Studio',
+            'completedExercises': 2,
+            'totalPublishedExercises': 3,
+            'averagePercent': 70,
+          }
+        ],
+      };
+
+      final summary = ProgressSummaryModel.fromJson(json);
+      expect(summary.totalCompleted, 2);
+      expect(summary.recent.length, 2);
+      expect(summary.recent.first.percent, 80);
+      expect(summary.overallAveragePercent, 70); // (80 + 60) / 2
+      expect(summary.byTopic.length, 1);
+      expect(summary.byTopic.first.completedExercises, 2);
+      expect(summary.byTopic.first.completionRatio, closeTo(2 / 3, 0.01));
+    });
+
+    test('RecommendationModel parse JSON và sinh nhãn badge theo quy tắc (M7)', () {
+      final json = {
+        'exercise': {
+          'id': 'rec_ex_1',
+          'title': 'Advanced Structural Design',
+          'topicId': 'top_2',
+          'topicTitle': 'Building Materials',
+          'type': 'listening_mcq',
+          'level': 2,
+          'order': 2,
+        },
+        'reasonCode': 'LEVEL_UP',
+        'reasonText': 'Kết quả bài trước xuất sắc! Thử thách bài cấp độ cao hơn.',
+      };
+
+      final rec = RecommendationModel.fromJson(json);
+      expect(rec.exercise, isNotNull);
+      expect(rec.exercise!.title, 'Advanced Structural Design');
+      expect(rec.reasonCode, 'LEVEL_UP');
+      expect(rec.badgeLabel, 'Thử thách nâng cao');
     });
   });
 }

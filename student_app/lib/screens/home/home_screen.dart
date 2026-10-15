@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/topic_provider.dart';
+import '../../providers/progress_provider.dart';
 import '../learn/topic_detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -18,6 +19,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<TopicProvider>().loadTopics();
+      context.read<ProgressProvider>().loadDashboard();
     });
   }
 
@@ -25,6 +27,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final topicProvider = context.watch<TopicProvider>();
+    final progressProvider = context.watch<ProgressProvider>();
     final user = auth.user;
 
     return Scaffold(
@@ -46,7 +49,12 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       body: RefreshIndicator(
-        onRefresh: () => topicProvider.loadTopics(),
+        onRefresh: () async {
+          await Future.wait([
+            topicProvider.loadTopics(),
+            progressProvider.loadDashboard(),
+          ]);
+        },
         color: AppTheme.primary,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -95,9 +103,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 20),
 
-              // Section: Chủ đề nổi bật
+              // Recommendation Card (M7)
+              _buildRecommendationCard(context, progressProvider),
+
+              const SizedBox(height: 24),
+
+              // Section: Chủ đề kiến trúc
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -311,6 +324,169 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildRecommendationCard(BuildContext context, ProgressProvider progressProvider) {
+    if (progressProvider.isLoading) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppTheme.border),
+        ),
+        child: const Center(
+          child: SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primary),
+          ),
+        ),
+      );
+    }
+
+    final rec = progressProvider.recommendation;
+    if (rec == null || rec.exercise == null) {
+      return const SizedBox.shrink();
+    }
+
+    final ex = rec.exercise!;
+
+    // Color theme based on reasonCode
+    Color badgeBg;
+    Color badgeText;
+    switch (rec.reasonCode) {
+      case 'START':
+        badgeBg = const Color(0xFFEFF6FF);
+        badgeText = const Color(0xFF1D4ED8);
+        break;
+      case 'REVIEW_TOPIC':
+        badgeBg = const Color(0xFFFEF3C7);
+        badgeText = const Color(0xFFB45309);
+        break;
+      case 'LEVEL_UP':
+        badgeBg = const Color(0xFFECFDF5);
+        badgeText = const Color(0xFF047857);
+        break;
+      case 'PRACTICE_AGAIN':
+        badgeBg = const Color(0xFFF3E8FF);
+        badgeText = const Color(0xFF6B21A8);
+        break;
+      default:
+        badgeBg = const Color(0xFFF1F5F9);
+        badgeText = const Color(0xFF475569);
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.primaryLight, width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.primary.withValues(alpha: 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.auto_awesome, color: Color(0xFFD97706), size: 18),
+                  SizedBox(width: 6),
+                  Text(
+                    'GỢI Ý HỌC TIẾP',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.5,
+                      color: Color(0xFFB45309),
+                    ),
+                  ),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  rec.badgeLabel,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: badgeText,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            ex.title,
+            style: const TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.textMain,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${ex.topicTitle.isNotEmpty ? ex.topicTitle : "Chủ đề kiến trúc"} • Level ${ex.level}',
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+              color: AppTheme.textMuted,
+            ),
+          ),
+          if (rec.reasonText.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              rec.reasonText,
+              style: const TextStyle(
+                fontSize: 12,
+                fontStyle: FontStyle.italic,
+                color: AppTheme.textMuted,
+                height: 1.35,
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => TopicDetailScreen(
+                      topicId: ex.topicId,
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.play_arrow_rounded, size: 20),
+              label: const Text('Bắt đầu bài này'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

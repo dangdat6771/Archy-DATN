@@ -30,4 +30,10 @@ class ApiEndpoints {
 
   // Attempt & Practice endpoints (M6)
   static String get listeningAttempt => '$baseUrl/attempts/listening';
+
+  // History, Progress & Recommendations endpoints (M7)
+  static String get attempts => '$baseUrl/attempts';
+  static String attemptDetail(String id) => '$baseUrl/attempts/$id';
+  static String get progressSummary => '$baseUrl/progress/summary';
+  static String get nextRecommendation => '$baseUrl/recommendations/next';
 }

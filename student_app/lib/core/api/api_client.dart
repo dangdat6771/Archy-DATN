@@ -90,6 +90,23 @@ class ApiClient {
     }, url, 'PATCH', body: body, requiresAuth: requiresAuth);
   }
 
+  Future<dynamic> delete(
+    String url, {
+    Map<String, dynamic>? body,
+    bool requiresAuth = true,
+  }) async {
+    return _sendRequest(() async {
+      final headers = await _buildHeaders(requiresAuth: requiresAuth);
+      return await _httpClient
+          .delete(
+            Uri.parse(url),
+            headers: headers,
+            body: body != null ? jsonEncode(body) : null,
+          )
+          .timeout(const Duration(seconds: 15));
+    }, url, 'DELETE', body: body, requiresAuth: requiresAuth);
+  }
+
   Future<dynamic> _sendRequest(
     Future<http.Response> Function() requestFn,
     String url,

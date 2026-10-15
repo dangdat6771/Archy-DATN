@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/auth_provider.dart';
 import 'providers/topic_provider.dart';
+import 'providers/progress_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/change_password_screen.dart';
 import 'screens/main_navigation_screen.dart';
@@ -24,6 +25,9 @@ class ArchyApp extends StatelessWidget {
         ),
         ChangeNotifierProvider(
           create: (_) => TopicProvider(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => ProgressProvider(),
         ),
       ],
       child: MaterialApp(
