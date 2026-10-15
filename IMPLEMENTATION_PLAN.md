@@ -141,9 +141,25 @@ Lưu ý `Pixel_5`: backend host truy cập qua `10.0.2.2`; cần bật micro hos
   - `npm run build`: Thành công trong 1.47s (0 warning, 0 error, bundle kích thước 344 kB / gzip 100 kB).
   - Proxy Vite cấu hình `/api` chuyển tiếp sang backend `http://localhost:3000`.
 
-### M5 — Flutter nền
-- Việc: `student_app/`, API client (`10.0.2.2` ở debug), đăng nhập, secure storage, đổi mật khẩu lần đầu, 4 tab chính (chỉ tab có nội dung thật), danh sách và chi tiết chủ đề.
-- Kiểm tra: `flutter analyze`, `flutter test`, chạy trên `Pixel_5`; lỗi mạng/401.
+### M5 — Flutter nền [HOÀN THÀNH]
+- Việc đã xong: 
+  - Khởi tạo dự án `student_app/` bằng Flutter 3.41.6 / Dart 3.11.4; cấu hình quyền `INTERNET` và `usesCleartextTraffic="true"` cho debug kết nối máy ảo Android `Pixel_5` qua `10.0.2.2:3000`.
+  - Design system token (`AppTheme`) chuẩn Blueprint Blue `#2563EB`, background `#F8FAFC`, card bo tròn 12px, typography nhất quán.
+  - `StorageService` lưu trữ bảo mật `accessToken`, `refreshToken`, `userData` với cơ chế fallback tự động an toàn.
+  - `ApiClient` với access token tự động chèn vào header, tự xoay vòng refresh token khi nhận `TOKEN_EXPIRED` (401), xử lý lỗi mạng `SocketException` và timeout.
+  - `AuthProvider` quản lý phiên đăng nhập sinh viên, nhận diện cờ `mustChangePassword`, chỉ cho phép vai trò `student` đăng nhập app mobile.
+  - `TopicProvider` tải danh sách chủ đề đã công bố (`GET /topics`) và chi tiết bài tập (`GET /topics/:id`).
+  - Màn hình Đăng nhập (`LoginScreen`) chống gửi lặp, hiển thị thông báo lỗi thân thiện.
+  - Màn hình Đổi mật khẩu lần đầu (`ChangePasswordScreen`) kích hoạt khi `mustChangePassword = true`, mở khóa học tập sau khi hoàn thành.
+  - Khung điều hướng 4 tab chính chuẩn `AGENTS.md` §7.2 và `UI_UX.md`:
+    1. **Trang chủ** (`HomeScreen`): Chào hỏi sinh viên, thẻ học tập kiến trúc, gợi ý danh sách chủ đề.
+    2. **Học tập** (`LearnScreen`): Danh sách chủ đề đã công bố, level, số lượng bài, mở `TopicDetailScreen` xem danh sách 3 loại bài MVP (`listening_mcq`, `listening_fill_blank`, `speaking_shadowing`).
+    3. **Tiến độ** (`ProgressScreen`): Trạng thái tiến độ thực ban đầu (không dùng số liệu giả/streak giả).
+    4. **Cá nhân** (`ProfileScreen`): Thông tin sinh viên, email, vai trò, modal đổi mật khẩu, xác nhận đăng xuất.
+- Kiểm tra thực tế:
+  - `flutter analyze`: No issues found! (0 warning, 0 error).
+  - `flutter test`: 4/4 tests passed (Models & Data Integrity, speaking shadowing config, widget test AuthGate).
+  - Backend `npm test`: 38/38 tests passed (6 test suites).
 
 ### M6 — Luyện nghe end-to-end
 - Việc: `attempts`, `POST /attempts/listening` (chấm xác định, idempotency), màn nghe + kết quả.
@@ -202,24 +218,33 @@ Tóm tắt các điểm còn mở:
 
 ## 8. Trạng thái và bàn giao
 
-**Cập nhật: 2026-10-15 (vòng 6 — hoàn thành M4)**
+**Cập nhật: 2026-10-15 (vòng 7 — hoàn thành M5)**
 
-- **Giai đoạn:** M4 (Admin web React + Vite) [HOÀN THÀNH]. Chuẩn bị sang M5 (Flutter nền).
+- **Giai đoạn:** M5 (Flutter nền) [HOÀN THÀNH]. Chuẩn bị sang M6 (Luyện nghe end-to-end).
 - **File đã tạo/thay đổi:** 
-  - `admin_web/package.json`, `vite.config.js`, `.gitignore`, `index.html`
-  - `admin_web/src/index.css` (Design system token trung tính: slate, blue, white)
-  - `admin_web/src/core/api/client.js` (API client với access token in-memory, HttpOnly refresh cookie rotation)
-  - `admin_web/src/core/auth/AuthContext.jsx` (Context xác thực admin, silent restore, quản lý đổi mật khẩu)
-  - `admin_web/src/components/Modal.jsx` (Hộp thoại xác nhận/thao tác có phím ESC)
-  - `admin_web/src/components/Layout.jsx` (Khung giao diện 5 tab chuẩn AGENTS.md §7.2, header, avatar, cảnh báo đổi mật khẩu)
-  - `admin_web/src/pages/LoginPage.jsx` (Đăng nhập quản trị, chống gửi lặp)
-  - `admin_web/src/pages/DashboardPage.jsx` (Thống kê số liệu thời gian thực từ API)
-  - `admin_web/src/pages/UsersPage.jsx` (Quản lý sinh viên, cấp tài khoản kèm copy mật khẩu tạm, modal khóa/reset mật khẩu)
-  - `admin_web/src/pages/TopicsPage.jsx` (Quản lý chủ đề, tạo slug tự động, level 1-3, công bố/ẩn chủ đề)
-  - `admin_web/src/pages/ExercisesPage.jsx` (Quản lý 3 loại bài MVP, tải MP3 5MB, cấu hình MCQ/điền từ/shadowing, bắt lỗi publish 422)
-  - `admin_web/src/pages/SettingsPage.jsx` (Cập nhật tên hiển thị, đổi mật khẩu gỡ bỏ mustChangePassword)
-  - `admin_web/src/App.jsx` (Router bảo vệ và điều hướng)
+  - `student_app/pubspec.yaml` (dependencies: http, flutter_secure_storage, provider, shared_preferences)
+  - `student_app/android/app/src/main/AndroidManifest.xml` (thêm quyền INTERNET)
+  - `student_app/android/app/src/debug/AndroidManifest.xml` (thêm usesCleartextTraffic="true" cho kết nối máy ảo 10.0.2.2)
+  - `student_app/lib/core/constants/api_endpoints.dart` (URL động cho Android emulator 10.0.2.2 và localhost)
+  - `student_app/lib/core/theme/app_theme.dart` (Material 3 Theme, Blueprint Blue, text, border, button)
+  - `student_app/lib/core/storage/storage_service.dart` (Lưu token access/refresh/user, fallback an toàn)
+  - `student_app/lib/core/api/api_client.dart` (HTTP client có tự xoay vòng token, timeout 15s, bắt SocketException)
+  - `student_app/lib/models/user_model.dart`, `topic_model.dart`, `exercise_model.dart` (Bảo toàn dữ liệu, ẩn đáp án)
+  - `student_app/lib/providers/auth_provider.dart` (Quản lý trạng thái đăng nhập, cờ mustChangePassword)
+  - `student_app/lib/providers/topic_provider.dart` (Tải danh sách chủ đề đã công bố và chi tiết bài học)
+  - `student_app/lib/screens/auth/login_screen.dart` (Đăng nhập sinh viên)
+  - `student_app/lib/screens/auth/change_password_screen.dart` (Bắt buộc đổi mật khẩu lần đầu)
+  - `student_app/lib/screens/main_navigation_screen.dart` (Thanh điều hướng 4 tab)
+  - `student_app/lib/screens/home/home_screen.dart` (Trang chủ)
+  - `student_app/lib/screens/learn/learn_screen.dart` (Kho học liệu)
+  - `student_app/lib/screens/learn/topic_detail_screen.dart` (Chi tiết chủ đề và danh sách bài tập)
+  - `student_app/lib/screens/progress/progress_screen.dart` (Tiến độ thực tế khởi đầu)
+  - `student_app/lib/screens/profile/profile_screen.dart` (Hồ sơ, đổi pass, đăng xuất)
+  - `student_app/lib/main.dart` (AuthGate và root provider)
+  - `student_app/test/models_and_auth_test.dart`, `student_app/test/widget_test.dart`
+  - `.gitignore` (sửa /storage/ để không bỏ qua student_app/lib/core/storage/)
 - **Lệnh đã chạy & kết quả:**
-  - `npm run build` trong `admin_web/`: Thành công với 0 lỗi (dist bundle 344 kB / gzip 100 kB).
-  - `npm test` trong `backend/`: 38/38 tests passed (toàn bộ 6 test suites xanh 100%).
-- **Bước tiếp theo nhỏ nhất:** Triển khai **M5 — Flutter nền** (`student_app/`): Khởi tạo ứng dụng Flutter, cấu hình API client kết nối backend, màn hình Đăng nhập sinh viên, secure storage lưu token, màn hình Đổi mật khẩu lần đầu bắt buộc (`mustChangePassword`), khung điều hướng 4 tab chính (Trang chủ, Học tập, Tiến độ, Cá nhân) theo `UI_UX.md`.
+  - `flutter analyze` trong `student_app/`: No issues found! (0 warnings, 0 errors).
+  - `flutter test` trong `student_app/`: 4/4 tests passed (100% passed).
+  - `npm test` trong `backend/`: 38/38 tests passed (100% passed trên 6 test suites).
+- **Bước tiếp theo nhỏ nhất:** Triển khai **M6 — Luyện nghe end-to-end**: Xây dựng backend model và API chấm điểm lượt nghe (`attempts`, `POST /api/v1/attempts/listening`), cơ chế idempotency chống gửi lặp, và xây dựng giao diện làm bài nghe (MCQ & Điền từ), phát audio MP3 và hiển thị kết quả trên ứng dụng di động Flutter.

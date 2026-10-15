@@ -32,8 +32,9 @@ lerna-debug.log*
 *.pid.lock
 
 # --- Storage, Audio Assets & Uploads (Prevent unlicensed assets in repo) ---
-storage/
+/storage/
 backend/storage/
+!student_app/lib/core/storage/
 uploads/
 *.mp3
 *.wav
