@@ -100,17 +100,19 @@ Lưu ý `Pixel_5`: backend host truy cập qua `10.0.2.2`; cần bật micro hos
 
 ## 4. Milestone
 
-### M0 — Chốt tài liệu và khởi tạo Git (đang thực hiện)
-- Khởi tạo Git repository (`git init`).
-- Tạo `.gitignore` (loại bỏ `.env`, `node_modules`, `build`, `storage/`, `*.log`, tài nguyên audio chưa cấp phép).
-- Tạo `backend/.env.example` với các biến mẫu không nhạy cảm.
-- Kiểm tra toàn bộ staged files đảm bảo không có credentials/secrets/personal data.
-- Commit bộ tài liệu dự án làm mốc ban đầu.
+### M0 — Chốt tài liệu và khởi tạo Git [HOÀN THÀNH]
+- Đã khởi tạo Git repository (`git init`).
+- Đã tạo `.gitignore` (loại bỏ `.env`, `node_modules`, `build`, `storage/`, `*.log`, tài nguyên audio chưa cấp phép).
+- Đã tạo `backend/.env.example` với các biến mẫu không nhạy cảm.
+- Commit mốc ban đầu: hash `3413111`.
 
-### M1 — Backend nền + kết nối Atlas
-- Việc: `backend/` (Express, `config` kiểm tra env, middleware lỗi, `/health`), Mongoose kết nối `architecture_english`, `.env.example`, `db:check`, `db:init`, khung Jest + hàng rào DB test.
-- Chủ dự án: tự tạo `backend/.env` (`MONGODB_URI`, `MONGODB_DB_NAME`, `MONGODB_TEST_DB_NAME`).
-- Kiểm tra: `npm test`; `GET /health`; `db:check` kết nối được và in đúng tên DB; thiếu env báo rõ không in secret; `db:init` chạy hai lần cho kết quả giống nhau; test từ chối chạy nếu tên DB test sai.
+### M1 — Backend nền + kết nối Atlas [HOÀN THÀNH]
+- Việc đã xong: `backend/` (Express, `config` kiểm tra env và mask URI, middleware lỗi tập trung, `/health`), Mongoose kết nối `architecture_english` (kèm DNS fallback cho Windows), script `db:check`, script `db:init`, khung Jest + hàng rào DB test.
+- Kiểm tra thực tế:
+  - `npm test`: 10/10 tests passed (kiểm tra health, config mask, hàng rào từ chối DB production trong test).
+  - `db:check`: Kết nối Atlas `architecture_english` thành công (ping `{ ok: 1 }`), in masked URI, chỉ đọc.
+  - `db:init`: Chạy 2 lần cho kết quả giống nhau, khởi tạo thành công collections và indexes (`users`, `sessions`, `topics`, `exercises`, `audioAssets`, `attempts`).
+  - `GET /health` và `GET /api/v1/health`: HTTP 200, trả về status `healthy` và database `connected`.
 
 ### M2 — Auth và tài khoản
 - Việc: `users`, `sessions`; login/refresh/logout/me/đổi mật khẩu; xoay vòng + reuse detection; cookie cho web; middleware xác thực/role/`mustChangePassword`; `admin:create`; API admin users.
@@ -184,11 +186,23 @@ Tóm tắt các điểm còn mở:
 
 
 ## 8. Trạng thái và bàn giao
-
-**Cập nhật: 2026-10-15 (vòng 2)**
-
-- **Giai đoạn:** M0 (soạn tài liệu) — bản nháp v2, chờ duyệt. Chưa có code.
-- **File đã thay đổi:** `DATABASE.md`, `API.md`, `IMPLEMENTATION_PLAN.md` (viết lại v2); các sửa nhỏ ở `PRD_v1.2.md`, `UI_UX.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md` (danh sách chính xác ở báo cáo cuối).
-- **Lệnh đã chạy (vòng 1–2):** `git status` (không phải repo), `node -v`, `npm -v`, `flutter --version`, `flutter emulators`, `flutter doctor`, `flutter emulators --launch Pixel_5`, `flutter devices`. Không chạy lệnh nào chạm dữ liệu; không kết nối Atlas.
-- **Chưa làm:** kết nối Atlas, tạo `.env`, test, chạy app trên `Pixel_5`.
-- **Bước tiếp theo nhỏ nhất:** chủ dự án duyệt tài liệu và trả lời §1.3/§7 → M0 (`git init`) → M1; kiểm tra bằng `db:check` và `npm test`.
+ 
+-**Cập nhật: 2026-10-15 (vòng 3 — hoàn thành M1)**
+ 
+-- **Giai đoạn:** M1 (Backend nền + kết nối Atlas) [HOÀN THÀNH]. Chuẩn bị sang M2 (Auth & Tài khoản).
+-- **File đã tạo/thay đổi:** 
+  - `backend/package.json`, `backend/package-lock.json`
+  - `backend/src/config/index.js` (kiểm tra env, mask credentials)
+  - `backend/src/database/connection.js` (Mongoose, DNS fallback Windows, hàng rào test)
+  - `backend/src/middleware/error.js` (xử lý lỗi tập trung chuẩn API.md)
+  - `backend/src/app.js` (Express, helmet, cors, /health, /api/v1/health)
+  - `backend/src/server.js` (entrypoint server, graceful shutdown)
+  - `backend/src/scripts/db-check.js` (kiểm tra kết nối Atlas read-only)
+  - `backend/src/scripts/db-init.js` (tạo collection/index idempotent)
+  - `backend/tests/setup.js`, `health.test.js`, `db-guard.test.js`, `config.test.js` (10 tests)
+- **Lệnh đã chạy & kết quả:**
+  - `npm test`: 10/10 tests passed (1.5s).
+  - `npm run db:check`: Kết nối MongoDB Atlas `architecture_english` thành công trong 640ms, ping `{ ok: 1 }`.
+  - `npm run db:init`: Khởi tạo thành công 6 collections MVP + indexes; chạy 2 lần cho kết quả idempotent.
+  - Test server thực tế: `GET http://localhost:3000/health` trả về HTTP 200, status `healthy`, database `connected`.
+- **Bước tiếp theo nhỏ nhất:** Triển khai **M2 — Auth và tài khoản** (schema `users`, `sessions`, JWT access + refresh xoay vòng, script `npm run admin:create` tạo admin đầu tiên).
