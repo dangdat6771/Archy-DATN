@@ -23,7 +23,11 @@ class TopicProvider extends ChangeNotifier {
 
     try {
       final res = await _api.get(ApiEndpoints.topics);
-      final rawItems = res['data']?['items'];
+      final data = res['data'];
+      final rawItems = data is Map<String, dynamic>
+          ? (data['topics'] ?? data['items'])
+          : (data is List ? data : null);
+
       if (rawItems is List) {
         _topics = rawItems
             .whereType<Map<String, dynamic>>()
