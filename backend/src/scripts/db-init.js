@@ -19,7 +19,7 @@ const SCHEMA_DEFINITIONS = [
   {
     name: 'sessions',
     indexes: [
-      { key: { refreshTokenHash: 1 }, options: { unique: true, name: 'uniq_refreshTokenHash' } },
+      { key: { tokenHash: 1 }, options: { unique: true, name: 'uniq_tokenHash' } },
       { key: { userId: 1 }, options: { name: 'idx_userId' } },
       { key: { familyId: 1 }, options: { name: 'idx_familyId' } },
       { key: { expiresAt: 1 }, options: { expireAfterSeconds: 0, name: 'ttl_expiresAt' } },
