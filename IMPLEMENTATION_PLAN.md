@@ -114,9 +114,11 @@ Lưu ý `Pixel_5`: backend host truy cập qua `10.0.2.2`; cần bật micro hos
   - `db:init`: Chạy 2 lần cho kết quả giống nhau, khởi tạo thành công collections và indexes (`users`, `sessions`, `topics`, `exercises`, `audioAssets`, `attempts`).
   - `GET /health` và `GET /api/v1/health`: HTTP 200, trả về status `healthy` và database `connected`.
 
-### M2 — Auth và tài khoản
-- Việc: `users`, `sessions`; login/refresh/logout/me/đổi mật khẩu; xoay vòng + reuse detection; cookie cho web; middleware xác thực/role/`mustChangePassword`; `admin:create`; API admin users.
-- Test: đăng nhập đúng/sai; khóa tài khoản chặn access và refresh; access hết hạn; refresh xoay vòng; **refresh tái sử dụng → thu hồi cả họ phiên**; logout; đổi mật khẩu thu hồi phiên; student gọi API admin → 403; không tự nâng quyền; `PASSWORD_CHANGE_REQUIRED`.
+### M2 — Auth và tài khoản [HOÀN THÀNH]
+- Việc đã xong: Mongoose models `User`, `Session`; JWT access token (15m) + refresh token (14d) có xoay vòng; phát hiện reuse token và thu hồi cả họ phiên (`familyId`); hỗ trợ HttpOnly cookie (web) và body token (mobile); middleware `requireAuth`, `requireRole('admin')`, `requirePasswordChanged`; CLI script `npm run admin:create` tạo admin đầu tiên; API Admin quản lý users (`GET /admin/users`, `POST /admin/users`, `PATCH /admin/users/:id`, `POST /admin/users/:id/reset-password`).
+- Kiểm tra thực tế:
+  - `npm test`: 26/26 tests passed (bao gồm toàn bộ kịch bản đăng nhập, xoay vòng, reuse detection, logout, đổi pass, RBAC, khóa tài khoản, reset mật khẩu).
+  - CLI bootstrap: `npm run admin:create` tạo thành công admin đầu tiên và từ chối chạy khi đã có admin.
 
 ### M3 — Nội dung: chủ đề, bài luyện, audio
 - Việc: `topics`, `exercises`, `audioAssets`; API admin; upload mp3; `publish` có kiểm tra; API sinh viên (không lộ đáp án); stream audio.
@@ -186,23 +188,23 @@ Tóm tắt các điểm còn mở:
 
 
 ## 8. Trạng thái và bàn giao
- 
--**Cập nhật: 2026-10-15 (vòng 3 — hoàn thành M1)**
- 
--- **Giai đoạn:** M1 (Backend nền + kết nối Atlas) [HOÀN THÀNH]. Chuẩn bị sang M2 (Auth & Tài khoản).
--- **File đã tạo/thay đổi:** 
-  - `backend/package.json`, `backend/package-lock.json`
-  - `backend/src/config/index.js` (kiểm tra env, mask credentials)
-  - `backend/src/database/connection.js` (Mongoose, DNS fallback Windows, hàng rào test)
-  - `backend/src/middleware/error.js` (xử lý lỗi tập trung chuẩn API.md)
-  - `backend/src/app.js` (Express, helmet, cors, /health, /api/v1/health)
-  - `backend/src/server.js` (entrypoint server, graceful shutdown)
-  - `backend/src/scripts/db-check.js` (kiểm tra kết nối Atlas read-only)
-  - `backend/src/scripts/db-init.js` (tạo collection/index idempotent)
-  - `backend/tests/setup.js`, `health.test.js`, `db-guard.test.js`, `config.test.js` (10 tests)
+
+**Cập nhật: 2026-10-15 (vòng 4 — hoàn thành M2)**
+
+- **Giai đoạn:** M2 (Auth và tài khoản) [HOÀN THÀNH]. Chuẩn bị sang M3 (Nội dung: chủ đề, bài luyện, audio).
+- **File đã tạo/thay đổi:** 
+  - `backend/package.json` (thêm bcryptjs, cookie-parser, jsonwebtoken, script admin:create)
+  - `backend/src/modules/users/user.model.js` (User model, bcrypt, tokenVersion)
+  - `backend/src/modules/users/user.service.js`, `user.controller.js`, `user.routes.js` (API admin users)
+  - `backend/src/modules/auth/session.model.js` (Session model, TTL index, familyId)
+  - `backend/src/modules/auth/auth.utils.js` (sign/verify JWT, hashToken, random passwords)
+  - `backend/src/modules/auth/auth.service.js`, `auth.controller.js`, `auth.routes.js` (login/refresh/logout/me/change-password)
+  - `backend/src/middleware/auth.js` (requireAuth, requireRole, requirePasswordChanged)
+  - `backend/src/scripts/seed-admin.js` (CLI script admin:create)
+  - `backend/src/app.js` (gắn cookie-parser và auth/admin routes)
+  - `backend/tests/auth.test.js` (11 tests xác thực)
+  - `backend/tests/admin-users.test.js` (6 tests quản lý users)
 - **Lệnh đã chạy & kết quả:**
-  - `npm test`: 10/10 tests passed (1.5s).
-  - `npm run db:check`: Kết nối MongoDB Atlas `architecture_english` thành công trong 640ms, ping `{ ok: 1 }`.
-  - `npm run db:init`: Khởi tạo thành công 6 collections MVP + indexes; chạy 2 lần cho kết quả idempotent.
-  - Test server thực tế: `GET http://localhost:3000/health` trả về HTTP 200, status `healthy`, database `connected`.
-- **Bước tiếp theo nhỏ nhất:** Triển khai **M2 — Auth và tài khoản** (schema `users`, `sessions`, JWT access + refresh xoay vòng, script `npm run admin:create` tạo admin đầu tiên).
+  - `npm test`: 26/26 tests passed (100% passed trên 5 test suites).
+  - `npm run admin:create`: Tạo thành công admin đầu tiên (`admin@archy.edu.vn`), cơ chế chống tạo admin trùng hoạt động tốt.
+- **Bước tiếp theo nhỏ nhất:** Triển khai **M3 — Nội dung: chủ đề, bài luyện, audio** (Mongoose models `Topic`, `Exercise`, `AudioAsset`, upload mp3 với file verification, API quản trị CRUD bài tập 3 loại MVP `listening_mcq`, `listening_fill_blank`, `speaking_shadowing`, API public cho sinh viên ẩn đáp án).
