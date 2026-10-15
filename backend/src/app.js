@@ -7,6 +7,12 @@ const { config } = require('./config');
 const { notFoundHandler, errorHandler } = require('./middleware/error');
 const authRoutes = require('./modules/auth/auth.routes');
 const adminUserRoutes = require('./modules/users/user.routes');
+const adminTopicRoutes = require('./modules/topics/admin-topic.routes');
+const adminExerciseRoutes = require('./modules/exercises/admin-exercise.routes');
+const adminAudioRoutes = require('./modules/audio/admin-audio.routes');
+const studentTopicRoutes = require('./modules/topics/topic.routes');
+const studentExerciseRoutes = require('./modules/exercises/exercise.routes');
+const studentAudioRoutes = require('./modules/audio/audio.routes');
 
 const app = express();
 
@@ -57,9 +63,17 @@ const healthHandler = (req, res) => {
 app.get('/health', healthHandler);
 app.get('/api/v1/health', healthHandler);
 
-// API v1 Modules
+// API v1 Modules (Auth & Admin)
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/admin/users', adminUserRoutes);
+app.use('/api/v1/admin/topics', adminTopicRoutes);
+app.use('/api/v1/admin/exercises', adminExerciseRoutes);
+app.use('/api/v1/admin/audio', adminAudioRoutes);
+
+// API v1 Modules (Student Content)
+app.use('/api/v1/topics', studentTopicRoutes);
+app.use('/api/v1/exercises', studentExerciseRoutes);
+app.use('/api/v1/audio', studentAudioRoutes);
 
 // 404 handler
 app.use(notFoundHandler);

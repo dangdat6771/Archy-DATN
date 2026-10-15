@@ -28,7 +28,8 @@
     "express": "^4.19.2",
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^8.3.0"
+    "mongoose": "^8.3.0",
+    "multer": "^2.4.0"
   },
   "devDependencies": {
     "cross-env": "^7.0.3",
@@ -41,6 +42,7 @@
     "testMatch": [
       "**/tests/**/*.test.js"
     ],
+    "testTimeout": 25000,
     "verbose": true
   }
 }

@@ -120,9 +120,10 @@ Lưu ý `Pixel_5`: backend host truy cập qua `10.0.2.2`; cần bật micro hos
   - `npm test`: 26/26 tests passed (bao gồm toàn bộ kịch bản đăng nhập, xoay vòng, reuse detection, logout, đổi pass, RBAC, khóa tài khoản, reset mật khẩu).
   - CLI bootstrap: `npm run admin:create` tạo thành công admin đầu tiên và từ chối chạy khi đã có admin.
 
-### M3 — Nội dung: chủ đề, bài luyện, audio
-- Việc: `topics`, `exercises`, `audioAssets`; API admin; upload mp3; `publish` có kiểm tra; API sinh viên (không lộ đáp án); stream audio.
-- Test: nháp không lộ; publish thiếu dữ liệu → 422; response sinh viên không có đáp án; upload sai định dạng bị từ chối; `type` ngoài 3 giá trị bị từ chối.
+### M3 — Nội dung: chủ đề, bài luyện, audio [HOÀN THÀNH]
+- Việc đã xong: Mongoose models `Topic`, `Exercise`, `AudioAsset`; API Admin CRUD chủ đề, bài tập (3 loại MVP: `listening_mcq`, `listening_fill_blank`, `speaking_shadowing`); upload audio MP3 (giới hạn 5MB, UUID key); cơ chế kiểm tra điều kiện công bố (`publish` kiểm tra audio, câu hỏi, đáp án, targetText; thiếu trả `422 NOT_PUBLISHABLE`); API Sinh viên `GET /topics`, `GET /topics/:id`, `GET /exercises/:id` (ẩn hoàn toàn `correctAnswers` và `acceptedVariants`); endpoint stream audio `GET /audio/:id`.
+- Kiểm tra thực tế:
+  - `npm test`: 38/38 tests passed (bao gồm 11 tests nội dung: nháp không lộ, upload mp3, publish validation, ẩn đáp án sinh viên).
 
 ### M4 — Admin web (React + Vite)
 - Việc: đăng nhập (cookie refresh), tài khoản, chủ đề, bài luyện, tổng quan thật. **Token thiết kế chờ B5 (bảng màu)**: dùng giao diện trung tính tạm thời nếu chưa duyệt.
@@ -189,22 +190,16 @@ Tóm tắt các điểm còn mở:
 
 ## 8. Trạng thái và bàn giao
 
-**Cập nhật: 2026-10-15 (vòng 4 — hoàn thành M2)**
+**Cập nhật: 2026-10-15 (vòng 5 — hoàn thành M3)**
 
-- **Giai đoạn:** M2 (Auth và tài khoản) [HOÀN THÀNH]. Chuẩn bị sang M3 (Nội dung: chủ đề, bài luyện, audio).
+- **Giai đoạn:** M3 (Nội dung: chủ đề, bài luyện, audio) [HOÀN THÀNH]. Chuẩn bị sang M4 (Admin web React + Vite).
 - **File đã tạo/thay đổi:** 
-  - `backend/package.json` (thêm bcryptjs, cookie-parser, jsonwebtoken, script admin:create)
-  - `backend/src/modules/users/user.model.js` (User model, bcrypt, tokenVersion)
-  - `backend/src/modules/users/user.service.js`, `user.controller.js`, `user.routes.js` (API admin users)
-  - `backend/src/modules/auth/session.model.js` (Session model, TTL index, familyId)
-  - `backend/src/modules/auth/auth.utils.js` (sign/verify JWT, hashToken, random passwords)
-  - `backend/src/modules/auth/auth.service.js`, `auth.controller.js`, `auth.routes.js` (login/refresh/logout/me/change-password)
-  - `backend/src/middleware/auth.js` (requireAuth, requireRole, requirePasswordChanged)
-  - `backend/src/scripts/seed-admin.js` (CLI script admin:create)
-  - `backend/src/app.js` (gắn cookie-parser và auth/admin routes)
-  - `backend/tests/auth.test.js` (11 tests xác thực)
-  - `backend/tests/admin-users.test.js` (6 tests quản lý users)
+  - `backend/package.json` (thêm multer, testTimeout 25000)
+  - `backend/src/modules/topics/topic.model.js`, `topic.service.js`, `topic.controller.js`, `admin-topic.routes.js`, `topic.routes.js`
+  - `backend/src/modules/exercises/exercise.model.js`, `exercise.service.js`, `exercise.controller.js`, `admin-exercise.routes.js`, `exercise.routes.js`
+  - `backend/src/modules/audio/audio.model.js`, `audio.service.js`, `audio.controller.js`, `admin-audio.routes.js`, `audio.routes.js`
+  - `backend/src/app.js` (gắn toàn bộ routes M3 cho Admin và Sinh viên)
+  - `backend/tests/content.test.js` (11 tests chủ đề, bài tập, upload/stream audio, publish validation, ẩn đáp án)
 - **Lệnh đã chạy & kết quả:**
-  - `npm test`: 26/26 tests passed (100% passed trên 5 test suites).
-  - `npm run admin:create`: Tạo thành công admin đầu tiên (`admin@archy.edu.vn`), cơ chế chống tạo admin trùng hoạt động tốt.
-- **Bước tiếp theo nhỏ nhất:** Triển khai **M3 — Nội dung: chủ đề, bài luyện, audio** (Mongoose models `Topic`, `Exercise`, `AudioAsset`, upload mp3 với file verification, API quản trị CRUD bài tập 3 loại MVP `listening_mcq`, `listening_fill_blank`, `speaking_shadowing`, API public cho sinh viên ẩn đáp án).
+  - `npm test`: 38/38 tests passed (100% passed trên 6 test suites: content, auth, admin-users, health, db-guard, config).
+- **Bước tiếp theo nhỏ nhất:** Triển khai **M4 — Admin Web (React + Vite)** (khởi tạo `admin_web/`, thiết lập router, auth context, trang Đăng nhập, trang Quản lý tài khoản, trang Quản lý chủ đề, trang Quản lý bài tập/bài học).
