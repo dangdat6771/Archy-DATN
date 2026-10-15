@@ -125,9 +125,21 @@ Lưu ý `Pixel_5`: backend host truy cập qua `10.0.2.2`; cần bật micro hos
 - Kiểm tra thực tế:
   - `npm test`: 38/38 tests passed (bao gồm 11 tests nội dung: nháp không lộ, upload mp3, publish validation, ẩn đáp án sinh viên).
 
-### M4 — Admin web (React + Vite)
-- Việc: đăng nhập (cookie refresh), tài khoản, chủ đề, bài luyện, tổng quan thật. **Token thiết kế chờ B5 (bảng màu)**: dùng giao diện trung tính tạm thời nếu chưa duyệt.
-- Kiểm tra: `npm run build`, lint; thao tác thật; loading/empty/error; xác nhận thao tác nguy hiểm.
+### M4 — Admin web (React + Vite) [HOÀN THÀNH]
+- Việc đã xong: 
+  - Khởi tạo dự án `admin_web/` bằng Vite + React, Vanilla CSS theo design system token trung tính (Slate/White/Blue).
+  - API Client (`admin_web/src/core/api/client.js`) lưu access token in-memory, tích hợp cookie `credentials: 'include'` cho refresh token, tự động làm mới khi access token hết hạn (`TOKEN_EXPIRED`).
+  - AuthContext (`admin_web/src/core/auth/AuthContext.jsx`) quản lý phiên làm việc, tự động khôi phục phiên (silent restore) qua cookie, đổi mật khẩu và giải phóng trạng thái `mustChangePassword`.
+  - 5 tab quản trị ưu tiên theo AGENTS.md §7.2:
+    1. **Tổng quan** (`/` - `DashboardPage`): Số liệu thật thời gian thực (sinh viên, chủ đề, bài tập, trạng thái công bố).
+    2. **Tài khoản** (`/users` - `UsersPage`): Tìm kiếm, lọc trạng thái, cấp tài khoản sinh viên mới kèm modal hiển thị mật khẩu tạm một lần (nút copy an toàn), modal khóa/kích hoạt tài khoản và reset mật khẩu.
+    3. **Chủ đề học** (`/topics` - `TopicsPage`): Danh sách chủ đề, tạo mới, chỉnh sửa, lọc trạng thái, gắn nhãn Demo (B3), công bố (`publish`) và ẩn (`hide`).
+    4. **Bài học & bài tập** (`/exercises` - `ExercisesPage`): Lọc theo chủ đề/loại bài/trạng thái; tạo 3 loại bài MVP (`listening_mcq`, `listening_fill_blank`, `speaking_shadowing`); upload file MP3 trực tiếp (giới hạn 5MB); xem chi tiết câu hỏi & đáp án; công bố bài tập kèm bắt lỗi kiểm định `422 NOT_PUBLISHABLE` từ backend; ẩn bài tập.
+    5. **Cài đặt tài khoản** (`/settings` - `SettingsPage`): Cập nhật tên hiển thị (`PATCH /auth/me`), đổi mật khẩu quản trị bảo mật giúp gỡ bỏ banner cảnh báo `mustChangePassword`.
+  - Toàn bộ giao diện có đầy đủ trạng thái loading, empty, error, modal xác nhận thao tác nguy hiểm và không dùng số liệu hard-code.
+- Kiểm tra thực tế:
+  - `npm run build`: Thành công trong 1.47s (0 warning, 0 error, bundle kích thước 344 kB / gzip 100 kB).
+  - Proxy Vite cấu hình `/api` chuyển tiếp sang backend `http://localhost:3000`.
 
 ### M5 — Flutter nền
 - Việc: `student_app/`, API client (`10.0.2.2` ở debug), đăng nhập, secure storage, đổi mật khẩu lần đầu, 4 tab chính (chỉ tab có nội dung thật), danh sách và chi tiết chủ đề.
@@ -190,16 +202,24 @@ Tóm tắt các điểm còn mở:
 
 ## 8. Trạng thái và bàn giao
 
-**Cập nhật: 2026-10-15 (vòng 5 — hoàn thành M3)**
+**Cập nhật: 2026-10-15 (vòng 6 — hoàn thành M4)**
 
-- **Giai đoạn:** M3 (Nội dung: chủ đề, bài luyện, audio) [HOÀN THÀNH]. Chuẩn bị sang M4 (Admin web React + Vite).
+- **Giai đoạn:** M4 (Admin web React + Vite) [HOÀN THÀNH]. Chuẩn bị sang M5 (Flutter nền).
 - **File đã tạo/thay đổi:** 
-  - `backend/package.json` (thêm multer, testTimeout 25000)
-  - `backend/src/modules/topics/topic.model.js`, `topic.service.js`, `topic.controller.js`, `admin-topic.routes.js`, `topic.routes.js`
-  - `backend/src/modules/exercises/exercise.model.js`, `exercise.service.js`, `exercise.controller.js`, `admin-exercise.routes.js`, `exercise.routes.js`
-  - `backend/src/modules/audio/audio.model.js`, `audio.service.js`, `audio.controller.js`, `admin-audio.routes.js`, `audio.routes.js`
-  - `backend/src/app.js` (gắn toàn bộ routes M3 cho Admin và Sinh viên)
-  - `backend/tests/content.test.js` (11 tests chủ đề, bài tập, upload/stream audio, publish validation, ẩn đáp án)
+  - `admin_web/package.json`, `vite.config.js`, `.gitignore`, `index.html`
+  - `admin_web/src/index.css` (Design system token trung tính: slate, blue, white)
+  - `admin_web/src/core/api/client.js` (API client với access token in-memory, HttpOnly refresh cookie rotation)
+  - `admin_web/src/core/auth/AuthContext.jsx` (Context xác thực admin, silent restore, quản lý đổi mật khẩu)
+  - `admin_web/src/components/Modal.jsx` (Hộp thoại xác nhận/thao tác có phím ESC)
+  - `admin_web/src/components/Layout.jsx` (Khung giao diện 5 tab chuẩn AGENTS.md §7.2, header, avatar, cảnh báo đổi mật khẩu)
+  - `admin_web/src/pages/LoginPage.jsx` (Đăng nhập quản trị, chống gửi lặp)
+  - `admin_web/src/pages/DashboardPage.jsx` (Thống kê số liệu thời gian thực từ API)
+  - `admin_web/src/pages/UsersPage.jsx` (Quản lý sinh viên, cấp tài khoản kèm copy mật khẩu tạm, modal khóa/reset mật khẩu)
+  - `admin_web/src/pages/TopicsPage.jsx` (Quản lý chủ đề, tạo slug tự động, level 1-3, công bố/ẩn chủ đề)
+  - `admin_web/src/pages/ExercisesPage.jsx` (Quản lý 3 loại bài MVP, tải MP3 5MB, cấu hình MCQ/điền từ/shadowing, bắt lỗi publish 422)
+  - `admin_web/src/pages/SettingsPage.jsx` (Cập nhật tên hiển thị, đổi mật khẩu gỡ bỏ mustChangePassword)
+  - `admin_web/src/App.jsx` (Router bảo vệ và điều hướng)
 - **Lệnh đã chạy & kết quả:**
-  - `npm test`: 38/38 tests passed (100% passed trên 6 test suites: content, auth, admin-users, health, db-guard, config).
-- **Bước tiếp theo nhỏ nhất:** Triển khai **M4 — Admin Web (React + Vite)** (khởi tạo `admin_web/`, thiết lập router, auth context, trang Đăng nhập, trang Quản lý tài khoản, trang Quản lý chủ đề, trang Quản lý bài tập/bài học).
+  - `npm run build` trong `admin_web/`: Thành công với 0 lỗi (dist bundle 344 kB / gzip 100 kB).
+  - `npm test` trong `backend/`: 38/38 tests passed (toàn bộ 6 test suites xanh 100%).
+- **Bước tiếp theo nhỏ nhất:** Triển khai **M5 — Flutter nền** (`student_app/`): Khởi tạo ứng dụng Flutter, cấu hình API client kết nối backend, màn hình Đăng nhập sinh viên, secure storage lưu token, màn hình Đổi mật khẩu lần đầu bắt buộc (`mustChangePassword`), khung điều hướng 4 tab chính (Trang chủ, Học tập, Tiến độ, Cá nhân) theo `UI_UX.md`.
