@@ -3,7 +3,7 @@ const audioService = require('./audio.service');
 
 async function uploadAudio(req, res, next) {
   try {
-    const asset = await audioService.saveAudio(req.file, req.user._id);
+    const asset = await audioService.saveAudio(req.file, req.user.id);
     res.status(201).json({
       success: true,
       data: {

@@ -74,7 +74,14 @@ async function request(endpoint, options = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    const errorMessage = data?.error?.message || `Lỗi máy chủ (${response.status})`;
+    let errorMessage = data?.error?.message;
+    if (!errorMessage) {
+      if (response.status === 502 || response.status === 504) {
+        errorMessage = 'Không thể kết nối đến máy chủ Backend (Port 3000). Vui lòng đảm bảo Backend đang chạy.';
+      } else {
+        errorMessage = `Lỗi máy chủ (${response.status})`;
+      }
+    }
     const error = new Error(errorMessage);
     error.status = response.status;
     error.code = data?.error?.code;
@@ -91,6 +98,12 @@ export const api = {
     request(endpoint, {
       ...options,
       method: 'POST',
+      body: body instanceof FormData ? body : JSON.stringify(body),
+    }),
+  put: (endpoint, body, options) =>
+    request(endpoint, {
+      ...options,
+      method: 'PUT',
       body: body instanceof FormData ? body : JSON.stringify(body),
     }),
   patch: (endpoint, body, options) =>

@@ -1,5 +1,14 @@
 const request = require('supertest');
 const app = require('../src/app');
+const { connectDB, disconnectDB } = require('../src/database/connection');
+
+beforeAll(async () => {
+  await connectDB();
+});
+
+afterAll(async () => {
+  await disconnectDB();
+});
 
 describe('Health Check API & Error Handling', () => {
   it('GET /health trả về HTTP 200 và cấu trúc chuẩn', async () => {

@@ -4,20 +4,6 @@ const dotenv = require('dotenv');
 // Load .env from backend directory or project root
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
-/**
- * Mask sensitive credentials in MongoDB URI for safe diagnostics
- * @param {string} uri
- * @returns {string}
- */
-function maskUri(uri) {
-  if (!uri || typeof uri !== 'string') return '[KHÔNG CÓ URI]';
-  try {
-    return uri.replace(/\/\/([^:]+):([^@]+)@/, '//***:***@');
-  } catch {
-    return '[URI KHÔNG HỢP LỆ]';
-  }
-}
-
 const nodeEnv = process.env.NODE_ENV || 'development';
 const isTest = nodeEnv === 'test';
 
@@ -28,13 +14,9 @@ const config = {
   isDev: nodeEnv === 'development',
   port: parseInt(process.env.PORT, 10) || 3000,
 
-  mongodb: {
-    uri: process.env.MONGODB_URI || '',
-    dbName: isTest
-      ? (process.env.MONGODB_TEST_DB_NAME || 'architecture_english_test')
-      : (process.env.MONGODB_DB_NAME || 'architecture_english'),
-    prodDbName: process.env.MONGODB_DB_NAME || 'architecture_english',
-    testDbName: process.env.MONGODB_TEST_DB_NAME || 'architecture_english_test',
+  database: {
+    provider: process.env.DATABASE_PROVIDER || 'none',
+    url: process.env.DATABASE_URL || '',
   },
 
   jwt: {
@@ -53,11 +35,34 @@ const config = {
   },
 
   ai: {
-    sttProvider: process.env.STT_PROVIDER || 'mock',
-    feedbackEnabled: process.env.AI_FEEDBACK_ENABLED === 'true',
+    geminiApiKey: process.env.GEMINI_API_KEY || '',
+    geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+    sttProvider: process.env.STT_PROVIDER || 'gemini',
+    feedbackEnabled: process.env.AI_FEEDBACK_ENABLED !== 'false',
+    dailyLimits: {
+      roleplaySessions: parseInt(process.env.AI_LIMIT_ROLEPLAY_SESSIONS, 10) || 2,
+      vocabLookups: parseInt(process.env.AI_LIMIT_VOCAB_LOOKUPS, 10) || 20,
+      mistakeExplains: parseInt(process.env.AI_LIMIT_MISTAKE_EXPLAINS, 10) || 15,
+      speakingEvals: parseInt(process.env.AI_LIMIT_SPEAKING_EVALS, 10) || 10,
+      roleplayHints: parseInt(process.env.AI_LIMIT_ROLEPLAY_HINTS, 10) || 10,
+      maxRoleplayTurnsPerSession: parseInt(process.env.AI_MAX_ROLEPLAY_TURNS, 10) || 12,
+    },
   },
 
-  maskUri,
+  r2: {
+    accountId: process.env.R2_ACCOUNT_ID || '',
+    accessKeyId: process.env.R2_ACCESS_KEY_ID || '',
+    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || '',
+    bucketName: process.env.R2_BUCKET_NAME || '',
+    publicUrl: (process.env.R2_PUBLIC_URL || '').replace(/\/+$/, ''),
+  },
+
+  attempts: {
+    resumeTtlHours: parseInt(process.env.ATTEMPT_RESUME_TTL_HOURS, 10) || 24,
+    abandonedRetentionDays: parseInt(process.env.ATTEMPT_ABANDONED_RETENTION_DAYS, 10) || 30,
+    challengeMaxAttempts24h: parseInt(process.env.CHALLENGE_MAX_ATTEMPTS_24H, 10) || 1,
+  },
+
 };
 
 /**
@@ -67,9 +72,8 @@ const config = {
 function validateConfig() {
   const errors = [];
 
-  if (!isTest && !config.mongodb.uri) {
-    errors.push('Thiếu biến môi trường bắt buộc: MONGODB_URI trong backend/.env');
-  }
+  if (config.database.provider !== 'postgres') errors.push('DATABASE_PROVIDER ph?i l? postgres trong backend/.env');
+  if (!config.database.url) errors.push('Thi?u DATABASE_URL trong backend/.env');
 
   if (config.port <= 0 || isNaN(config.port)) {
     errors.push(`Cổng PORT không hợp lệ: ${process.env.PORT}`);
@@ -85,5 +89,4 @@ function validateConfig() {
 module.exports = {
   config,
   validateConfig,
-  maskUri,
 };

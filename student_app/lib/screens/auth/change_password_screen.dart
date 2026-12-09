@@ -82,58 +82,53 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Security Notice Banner
+                // Mint Shield Icon Tile
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  width: 64,
+                  height: 64,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: AppTheme.warningBg,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppTheme.warning.withValues(alpha: 0.3)),
+                    color: AppTheme.secondaryLight,
+                    borderRadius: BorderRadius.circular(22),
                   ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(Icons.lock_reset, color: AppTheme.warning, size: 24),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Đổi mật khẩu lần đầu bắt buộc',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14,
-                                color: Color(0xFF92400E),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Bạn đang đăng nhập bằng mật khẩu tạm do nhà trường cấp. Hãy thiết lập mật khẩu cá nhân mới để bảo vệ tài khoản và bắt đầu học tập.',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: const Color(0xFF92400E).withValues(alpha: 0.9),
-                                height: 1.35,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                  child: const Icon(
+                    Icons.shield_outlined,
+                    color: AppTheme.secondary,
+                    size: 32,
                   ),
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 18),
+
+                const Text(
+                  'Bảo vệ tài khoản của bạn',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.textMain,
+                    letterSpacing: -0.4,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Đây là lần đăng nhập đầu tiên. Hãy đặt mật khẩu riêng trước khi bắt đầu học nhé.',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    color: AppTheme.textMuted,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 24),
 
                 // Current Password
                 const Text(
-                  'Mật khẩu hiện tại (Mật khẩu tạm)',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  'Mật khẩu tạm thời',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.textMain),
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
@@ -141,13 +136,28 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   obscureText: _obscureCurrent,
                   decoration: InputDecoration(
                     hintText: 'Nhập mật khẩu hiện tại',
-                    prefixIcon: const Icon(Icons.lock_outline, size: 20),
+                    prefixIcon: const Icon(Icons.key_rounded, size: 20, color: AppTheme.icon),
+                    filled: true,
+                    fillColor: AppTheme.surface,
                     suffixIcon: IconButton(
                       icon: Icon(
                         _obscureCurrent ? Icons.visibility_off_outlined : Icons.visibility_outlined,
                         size: 20,
+                        color: AppTheme.icon,
                       ),
                       onPressed: () => setState(() => _obscureCurrent = !_obscureCurrent),
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(color: AppTheme.border, width: 1.5),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(color: AppTheme.border, width: 1.5),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(color: AppTheme.primary, width: 2),
                     ),
                   ),
                   validator: (val) => val == null || val.isEmpty ? 'Vui lòng nhập mật khẩu hiện tại' : null,
@@ -156,22 +166,38 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
                 // New Password
                 const Text(
-                  'Mật khẩu mới (Tối thiểu 8 ký tự)',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  'Mật khẩu mới',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.textMain),
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _newPasswordController,
                   obscureText: _obscureNew,
+                  onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
-                    hintText: 'Nhập mật khẩu mới',
-                    prefixIcon: const Icon(Icons.vpn_key_outlined, size: 20),
+                    hintText: 'Tối thiểu 8 ký tự',
+                    prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20, color: AppTheme.icon),
+                    filled: true,
+                    fillColor: AppTheme.surface,
                     suffixIcon: IconButton(
                       icon: Icon(
                         _obscureNew ? Icons.visibility_off_outlined : Icons.visibility_outlined,
                         size: 20,
+                        color: AppTheme.icon,
                       ),
                       onPressed: () => setState(() => _obscureNew = !_obscureNew),
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(color: AppTheme.border, width: 1.5),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(color: AppTheme.border, width: 1.5),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(color: AppTheme.primary, width: 2),
                     ),
                   ),
                   validator: (val) {
@@ -184,22 +210,38 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
                 // Confirm New Password
                 const Text(
-                  'Xác nhận mật khẩu mới',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  'Nhập lại mật khẩu mới',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.textMain),
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _confirmPasswordController,
                   obscureText: _obscureConfirm,
+                  onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
-                    hintText: 'Nhập lại mật khẩu mới',
-                    prefixIcon: const Icon(Icons.check_circle_outline, size: 20),
+                    hintText: 'Nhập lại chính xác mật khẩu',
+                    prefixIcon: const Icon(Icons.lock_reset_rounded, size: 20, color: AppTheme.icon),
+                    filled: true,
+                    fillColor: AppTheme.surface,
                     suffixIcon: IconButton(
                       icon: Icon(
                         _obscureConfirm ? Icons.visibility_off_outlined : Icons.visibility_outlined,
                         size: 20,
+                        color: AppTheme.icon,
                       ),
                       onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm),
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(color: AppTheme.border, width: 1.5),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(color: AppTheme.border, width: 1.5),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(color: AppTheme.primary, width: 2),
                     ),
                   ),
                   validator: (val) {
@@ -208,11 +250,79 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 18),
+
+                // Password Checklist Box
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: AppTheme.secondaryLight,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            _newPasswordController.text.length >= 8
+                                ? Icons.check_circle_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            size: 18,
+                            color: _newPasswordController.text.length >= 8 ? AppTheme.secondary : AppTheme.textMuted,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Ít nhất 8 ký tự',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: _newPasswordController.text.length >= 8 ? AppTheme.success : AppTheme.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Icon(
+                            _confirmPasswordController.text.isNotEmpty &&
+                                    _confirmPasswordController.text == _newPasswordController.text
+                                ? Icons.check_circle_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            size: 18,
+                            color: _confirmPasswordController.text.isNotEmpty &&
+                                    _confirmPasswordController.text == _newPasswordController.text
+                                ? AppTheme.secondary
+                                : AppTheme.textMuted,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Hai mật khẩu trùng khớp',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: _confirmPasswordController.text.isNotEmpty &&
+                                      _confirmPasswordController.text == _newPasswordController.text
+                                  ? AppTheme.success
+                                  : AppTheme.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 28),
 
                 // Submit Button
                 ElevatedButton(
                   onPressed: _isSubmitting ? null : _handleSubmit,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primary,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(double.infinity, 54),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
                   child: _isSubmitting
                       ? const SizedBox(
                           width: 22,
@@ -222,7 +332,10 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                             color: Colors.white,
                           ),
                         )
-                      : const Text('Lưu mật khẩu & Bắt đầu học'),
+                      : const Text(
+                          'Lưu & bắt đầu học',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                        ),
                 ),
               ],
             ),

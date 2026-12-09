@@ -28,6 +28,9 @@ class ApiClient {
   final StorageService _storage = StorageService();
   final http.Client _httpClient = http.Client();
 
+  // Single-flight lock: ngăn nhiều request song song cùng gọi /auth/refresh gây revoke token xoay vòng
+  Future<bool>? _refreshFuture;
+
   // Callback to notify UI when session is terminated (refresh expired or reused)
   void Function()? onSessionExpired;
 
@@ -88,6 +91,23 @@ class ApiClient {
           )
           .timeout(const Duration(seconds: 15));
     }, url, 'PATCH', body: body, requiresAuth: requiresAuth);
+  }
+
+  Future<dynamic> put(
+    String url, {
+    Map<String, dynamic>? body,
+    bool requiresAuth = true,
+  }) async {
+    return _sendRequest(() async {
+      final headers = await _buildHeaders(requiresAuth: requiresAuth);
+      return await _httpClient
+          .put(
+            Uri.parse(url),
+            headers: headers,
+            body: body != null ? jsonEncode(body) : null,
+          )
+          .timeout(const Duration(seconds: 15));
+    }, url, 'PUT', body: body, requiresAuth: requiresAuth);
   }
 
   Future<dynamic> delete(
@@ -153,40 +173,43 @@ class ApiClient {
       }
     } catch (_) {}
 
-    // Check if token expired and auto refresh once
+    // Check if token expired / missing and auto refresh once (single-flight)
     if (response.statusCode == 401 && requiresAuth && !url.contains('/auth/login') && !url.contains('/auth/refresh')) {
-      final errorCode = data['error']?['code'];
-      if (errorCode == 'TOKEN_EXPIRED') {
-        final refreshed = await _attemptRefreshToken();
-        if (refreshed) {
-          // Retry the original request
-          final retryHeaders = await _buildHeaders(requiresAuth: true);
-          http.Response retryResponse;
-          if (method == 'GET') {
-            retryResponse = await _httpClient.get(Uri.parse(url), headers: retryHeaders);
-          } else if (method == 'POST') {
-            retryResponse = await _httpClient.post(
-              Uri.parse(url),
-              headers: retryHeaders,
-              body: body != null ? jsonEncode(body) : null,
-            );
-          } else {
-            retryResponse = await _httpClient.patch(
-              Uri.parse(url),
-              headers: retryHeaders,
-              body: body != null ? jsonEncode(body) : null,
-            );
-          }
-          return _processResponse(retryResponse, url, method, requiresAuth: false);
+      final refreshed = await _refreshTokenSingleFlight();
+      if (refreshed) {
+        // Retry the original request with the fresh access token
+        final retryHeaders = await _buildHeaders(requiresAuth: true);
+        http.Response retryResponse;
+        if (method == 'GET') {
+          retryResponse = await _httpClient.get(Uri.parse(url), headers: retryHeaders);
+        } else if (method == 'POST') {
+          retryResponse = await _httpClient.post(
+            Uri.parse(url),
+            headers: retryHeaders,
+            body: body != null ? jsonEncode(body) : null,
+          );
+        } else if (method == 'DELETE') {
+          retryResponse = await _httpClient.delete(
+            Uri.parse(url),
+            headers: retryHeaders,
+            body: body != null ? jsonEncode(body) : null,
+          );
         } else {
-          await _storage.clearAll();
-          onSessionExpired?.call();
-          throw ApiException(
-            message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
-            statusCode: 401,
-            code: 'SESSION_EXPIRED',
+          retryResponse = await _httpClient.patch(
+            Uri.parse(url),
+            headers: retryHeaders,
+            body: body != null ? jsonEncode(body) : null,
           );
         }
+        return _processResponse(retryResponse, url, method, requiresAuth: false);
+      } else {
+        await _storage.clearAll();
+        onSessionExpired?.call();
+        throw ApiException(
+          message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+          statusCode: 401,
+          code: 'SESSION_EXPIRED',
+        );
       }
     }
 
@@ -201,6 +224,13 @@ class ApiClient {
       statusCode: response.statusCode,
       code: errorCode,
     );
+  }
+
+  Future<bool> _refreshTokenSingleFlight() {
+    _refreshFuture ??= _attemptRefreshToken().whenComplete(() {
+      _refreshFuture = null;
+    });
+    return _refreshFuture!;
   }
 
   Future<bool> _attemptRefreshToken() async {

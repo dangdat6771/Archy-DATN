@@ -1,43 +1,32 @@
+// Archy Express Backend Server
 const app = require('./app');
 const { config, validateConfig } = require('./config');
 const { connectDB, disconnectDB } = require('./database/connection');
+const attemptSessionService = require('./modules/attempts/attempt-session.service');
 
-async function startServer() {
-  try {
-    // 1. Validate configuration
-    validateConfig();
-
-    // 2. Connect to MongoDB Atlas
-    await connectDB();
-
-    // 3. Start Express server
+function startServer() {
+  validateConfig();
+  return connectDB().then(() => {
+    attemptSessionService.recoverPendingSpeakingTakes();
     const server = app.listen(config.port, () => {
-      console.log(`[Server] Archy backend đang chạy trên cổng ${config.port} (Môi trường: ${config.env})`);
+      console.log(`[Server] Archy backend running on port ${config.port} (${config.env})`);
+      console.log('[Server] Connected to PostgreSQL database: archy');
       console.log(`[Server] Health check: http://localhost:${config.port}/health`);
     });
-
-    // Graceful shutdown
-    const handleShutdown = async (signal) => {
-      console.log(`\n[Server] Nhận tín hiệu ${signal}. Đang đóng các kết nối...`);
+    const shutdown = (signal) => {
+      console.log(`[Server] Received ${signal}; closing HTTP server.`);
       server.close(async () => {
         await disconnectDB();
-        console.log('[Server] Đã đóng server và ngắt kết nối database an toàn.');
         process.exit(0);
       });
     };
-
-    process.on('SIGINT', () => handleShutdown('SIGINT'));
-    process.on('SIGTERM', () => handleShutdown('SIGTERM'));
-
+    process.on('SIGINT', () => shutdown('SIGINT'));
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
     return server;
-  } catch (error) {
-    console.error('[Server] Không thể khởi động server:', error.message);
-    process.exit(1);
-  }
+  });
 }
-
-if (require.main === module) {
-  startServer();
-}
-
+if (require.main === module) startServer().catch((error) => {
+  console.error('[Server] PostgreSQL startup failed:', error.message);
+  process.exit(1);
+});
 module.exports = { startServer };

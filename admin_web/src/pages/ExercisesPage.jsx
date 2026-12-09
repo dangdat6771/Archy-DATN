@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   FileCheck2,
   Plus,
@@ -14,6 +14,8 @@ import {
   Music,
   Trash2,
   Eye,
+  Play,
+  Pause,
 } from 'lucide-react';
 import { api } from '../core/api/client';
 import Modal from '../components/Modal';
@@ -60,9 +62,38 @@ export default function ExercisesPage() {
     },
   });
 
-  // Audio Upload State
+  // Audio Upload & Preview State
   const [audioUploading, setAudioUploading] = useState(false);
   const [uploadedAudioInfo, setUploadedAudioInfo] = useState(null);
+  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const audioPreviewRef = useRef(new Audio());
+
+  useEffect(() => {
+    const a = audioPreviewRef.current;
+    a.onended = () => setIsPlayingAudio(false);
+    a.onerror = () => setIsPlayingAudio(false);
+    return () => {
+      a.pause();
+      a.src = '';
+    };
+  }, []);
+
+  function togglePreviewAudio(url) {
+    if (!url) return;
+    const a = audioPreviewRef.current;
+    if (isPlayingAudio) {
+      a.pause();
+      setIsPlayingAudio(false);
+    } else {
+      a.pause();
+      a.src = url;
+      a.play().then(() => setIsPlayingAudio(true)).catch((err) => {
+        console.warn('Audio preview error:', err);
+        setIsPlayingAudio(false);
+      });
+    }
+  }
+
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formError, setFormError] = useState(null);
 
@@ -75,8 +106,7 @@ export default function ExercisesPage() {
       const [topicsRes, exercisesRes] = await Promise.all([
         api.get('/admin/topics?limit=100'),
         api.get(
-          `/admin/exercises?limit=100${topicFilter ? `&topicId=${topicFilter}` : ''}${
-            typeFilter ? `&type=${typeFilter}` : ''
+          `/admin/exercises?limit=100${topicFilter ? `&topicId=${topicFilter}` : ''}${typeFilter ? `&type=${typeFilter}` : ''
           }${statusFilter ? `&status=${statusFilter}` : ''}`
         ),
       ]);
@@ -153,8 +183,10 @@ export default function ExercisesPage() {
       const audioAsset = res?.data?.audioAsset;
 
       if (audioAsset) {
-        setFormData((prev) => ({ ...prev, audioAssetId: audioAsset._id }));
-        setUploadedAudioInfo(audioAsset);
+        const assetId = audioAsset.id || audioAsset._id;
+        const assetUrl = audioAsset.url || `/api/v1/audio/${assetId}`;
+        setFormData((prev) => ({ ...prev, audioAssetId: assetId, audioUrl: assetUrl }));
+        setUploadedAudioInfo({ ...audioAsset, id: assetId, url: assetUrl });
       }
     } catch (err) {
       setFormError(err.message || 'Lỗi khi tải file âm thanh lên hệ thống');
@@ -245,9 +277,9 @@ export default function ExercisesPage() {
           options: [],
           correctAnswers: q.correctAnswers[0]
             ? q.correctAnswers[0]
-                .split(',')
-                .map((s) => s.trim())
-                .filter(Boolean)
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
             : [],
           explanation: q.explanation.trim(),
         }));
@@ -265,11 +297,31 @@ export default function ExercisesPage() {
         questions: payloadQuestions,
         speaking:
           formData.type === 'speaking_shadowing'
-            ? {
-                targetText: formData.speaking.targetText.trim(),
-                maxSeconds: Number(formData.speaking.maxSeconds) || 30,
-                contextVietnamese: formData.speaking.contextVietnamese?.trim() || '',
-              }
+            ? (() => {
+                const targetText = formData.speaking.targetText.trim();
+                const contextVietnamese = formData.speaking.contextVietnamese?.trim() || '';
+                const rawSentences = targetText
+                  .split(/(?<=[.!?])\s+|\n+/)
+                  .map((s) => s.trim())
+                  .filter((s) => s.length > 0);
+                const rawVi = contextVietnamese
+                  .split(/(?<=[.!?])\s+|\n+/)
+                  .map((s) => s.trim())
+                  .filter((s) => s.length > 0);
+                const sentences = rawSentences.map((text, idx) => ({
+                  sentenceIndex: idx + 1,
+                  text,
+                  translation: rawVi[idx] || '',
+                  hint: '',
+                  maxSeconds: Math.min(60, Math.max(8, Math.round(text.split(/\s+/).length * 1.5) + 5)),
+                }));
+                return {
+                  targetText,
+                  maxSeconds: Number(formData.speaking.maxSeconds) || 30,
+                  contextVietnamese,
+                  sentences,
+                };
+              })()
             : undefined,
       };
 
@@ -340,6 +392,20 @@ export default function ExercisesPage() {
           <span className="badge badge-warning" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
             <Headphones size={12} />
             Nghe điền từ
+          </span>
+        );
+      case 'listening_word_order':
+        return (
+          <span className="badge badge-emerald" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+            <Headphones size={12} />
+            Nghe sắp xếp từ
+          </span>
+        );
+      case 'listening_image_choice':
+        return (
+          <span className="badge badge-sky" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+            <Headphones size={12} />
+            Nghe chọn hình
           </span>
         );
       case 'speaking_shadowing':
@@ -423,6 +489,8 @@ export default function ExercisesPage() {
               <option value="">Tất cả loại bài</option>
               <option value="listening_mcq">Nghe trắc nghiệm (MCQ)</option>
               <option value="listening_fill_blank">Nghe điền từ</option>
+              <option value="listening_word_order">Nghe sắp xếp từ</option>
+              <option value="listening_image_choice">Nghe chọn hình</option>
               <option value="speaking_shadowing">Nói Shadowing</option>
             </select>
 
@@ -637,21 +705,21 @@ export default function ExercisesPage() {
                     questions:
                       newType === 'listening_fill_blank'
                         ? [
-                            {
-                              prompt: 'In architecture, form follows ___.',
-                              options: [],
-                              correctAnswers: ['function'],
-                              explanation: '',
-                            },
-                          ]
+                          {
+                            prompt: 'In architecture, form follows ___.',
+                            options: [],
+                            correctAnswers: ['function'],
+                            explanation: '',
+                          },
+                        ]
                         : [
-                            {
-                              prompt: '',
-                              options: ['', '', '', ''],
-                              correctAnswers: [''],
-                              explanation: '',
-                            },
-                          ],
+                          {
+                            prompt: '',
+                            options: ['', '', '', ''],
+                            correctAnswers: [''],
+                            explanation: '',
+                          },
+                        ],
                   });
                 }}
                 className="form-control"
@@ -761,7 +829,20 @@ export default function ExercisesPage() {
                     <strong>{uploadedAudioInfo.originalName}</strong> (
                     {(uploadedAudioInfo.sizeBytes / 1024).toFixed(1)} KB)
                   </div>
-                  <span style={{ color: '#16a34a', fontWeight: 600 }}>✓ Đã tải lên</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    {(uploadedAudioInfo.url || formData.audioUrl) && (
+                      <button
+                        type="button"
+                        onClick={() => togglePreviewAudio(uploadedAudioInfo.url || formData.audioUrl)}
+                        className="btn btn-secondary btn-sm"
+                        style={{ padding: '3px 8px', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '4px' }}
+                      >
+                        {isPlayingAudio ? <Pause size={12} /> : <Play size={12} />}
+                        <span>{isPlayingAudio ? 'Dừng' : 'Nghe thử'}</span>
+                      </button>
+                    )}
+                    <span style={{ color: '#16a34a', fontWeight: 600 }}>✓ Đã tải lên</span>
+                  </div>
                 </div>
               ) : (
                 <input

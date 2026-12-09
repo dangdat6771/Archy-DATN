@@ -2,89 +2,45 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
-const mongoose = require('mongoose');
 const { config } = require('./config');
 const { notFoundHandler, errorHandler } = require('./middleware/error');
-const authRoutes = require('./modules/auth/auth.routes');
-const adminUserRoutes = require('./modules/users/user.routes');
-const adminTopicRoutes = require('./modules/topics/admin-topic.routes');
-const adminExerciseRoutes = require('./modules/exercises/admin-exercise.routes');
-const adminAudioRoutes = require('./modules/audio/admin-audio.routes');
-const studentTopicRoutes = require('./modules/topics/topic.routes');
-const studentExerciseRoutes = require('./modules/exercises/exercise.routes');
-const studentAudioRoutes = require('./modules/audio/audio.routes');
-const attemptRoutes = require('./modules/attempts/attempt.routes');
-const progressRoutes = require('./modules/progress/progress.routes');
-const recommendationRoutes = require('./modules/recommendations/recommendation.routes');
-
+const routes = [
+  ['/api/v1/auth', './modules/auth/auth.routes'], ['/api/v1/admin/users', './modules/users/user.routes'],
+  ['/api/v1/admin/topics', './modules/topics/admin-topic.routes'], ['/api/v1/admin/lessons', './modules/lessons/admin-lesson.routes'], ['/api/v1/admin/exercises', './modules/exercises/admin-exercise.routes'],
+  ['/api/v1/admin/audio', './modules/audio/admin-audio.routes'], ['/api/v1/admin/uploads', './modules/uploads/upload.routes'],
+  ['/api/v1/uploads', './modules/uploads/upload.routes'],
+  ['/api/v1/admin/ai', './modules/ai/admin-ai.routes'], ['/api/v1/topics', './modules/topics/topic.routes'],
+  ['/api/v1/exercises', './modules/exercises/exercise.routes'], ['/api/v1/audio', './modules/audio/audio.routes'],
+  ['/api/v1/attempts', './modules/attempts/attempt.routes'], ['/api/v1/progress', './modules/progress/progress.routes'],
+  ['/api/v1/recommendations', './modules/recommendations/recommendation.routes'], ['/api/v1/ai', './modules/ai/student-ai.routes'],
+  ['/api/v1/pathway', './modules/pathway/pathway.routes'],
+  ['/api/v1/admin/pathway', './modules/pathway/admin-pathway.routes'],
+  ['/api/v1/admin/governance', './modules/governance/governance.routes'],
+];
+const situationalRoutes = require('./modules/situational/situational.routes');
+const feedbackRoutes = require('./modules/feedback/feedback.routes');
 const app = express();
-
-// Security headers
 app.use(helmet());
-
-// CORS configuration
-app.use(
-  cors({
-    origin: config.cors.origin,
-    credentials: true,
-  })
-);
-
-// Body and cookie parsers
-app.use(express.json({ limit: '1mb' }));
-app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+app.use(cors({ origin: config.cors.origin, credentials: true }));
+app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 app.use(cookieParser());
-
-// Root welcome route
-app.get('/', (req, res) => {
-  res.json({
-    success: true,
-    data: {
-      name: 'Archy Backend API',
-      version: '1.0.0',
-      description: 'Hệ thống luyện giao tiếp tiếng Anh cơ bản cho sinh viên Kiến trúc',
-    },
-  });
-});
-
-// Health check endpoint (support both /health and /api/v1/health)
+app.get('/', (req, res) => res.json({ success: true, data: { name: 'Archy Backend API', version: '1.0.0' } }));
 const healthHandler = (req, res) => {
-  const isDbConnected = mongoose.connection.readyState === 1;
-
-  res.status(200).json({
-    success: true,
-    data: {
-      status: 'healthy',
-      env: config.env,
-      database: isDbConnected ? 'connected' : 'disconnected',
-      databaseName: isDbConnected ? mongoose.connection.name : null,
-      timestamp: new Date().toISOString(),
-    },
+  const { getConnectionStatus } = require('./database/connection');
+  const database = getConnectionStatus();
+  res.status(database === 'connected' ? 200 : 503).json({
+    success: database === 'connected',
+    data: { status: database === 'connected' ? 'healthy' : 'unavailable', env: config.env, database, databaseName: database === 'connected' ? 'archy' : null, timestamp: new Date().toISOString() },
   });
 };
-
 app.get('/health', healthHandler);
 app.get('/api/v1/health', healthHandler);
-
-// API v1 Modules (Auth & Admin)
-app.use('/api/v1/auth', authRoutes);
-app.use('/api/v1/admin/users', adminUserRoutes);
-app.use('/api/v1/admin/topics', adminTopicRoutes);
-app.use('/api/v1/admin/exercises', adminExerciseRoutes);
-app.use('/api/v1/admin/audio', adminAudioRoutes);
-
-// API v1 Modules (Student Content & Practice)
-app.use('/api/v1/topics', studentTopicRoutes);
-app.use('/api/v1/exercises', studentExerciseRoutes);
-app.use('/api/v1/audio', studentAudioRoutes);
-app.use('/api/v1/attempts', attemptRoutes);
-app.use('/api/v1/progress', progressRoutes);
-app.use('/api/v1/recommendations', recommendationRoutes);
-
-// 404 handler
+for (const [path, modulePath] of routes) app.use(path, require(modulePath));
+app.use('/api/v1/situational', situationalRoutes.studentRouter);
+app.use('/api/v1/admin/situational', situationalRoutes.lecturerRouter);
+app.use('/api/v1/feedback', feedbackRoutes.studentRouter);
+app.use('/api/v1/admin/feedback', feedbackRoutes.adminRouter);
 app.use(notFoundHandler);
-
-// Centralized error handler
 app.use(errorHandler);
-
 module.exports = app;

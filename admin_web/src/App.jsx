@@ -6,9 +6,19 @@ import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import UsersPage from './pages/UsersPage';
 import TopicsPage from './pages/TopicsPage';
-import ExercisesPage from './pages/ExercisesPage';
+import LessonsPage from './pages/LessonsPage';
+import PracticePage from './pages/PracticePage';
+import ChallengeBankPage from './pages/ChallengeBankPage';
 import SettingsPage from './pages/SettingsPage';
+import ResourcesPage from './pages/ResourcesPage';
+import FeedbackPage from './pages/FeedbackPage';
+import AiServicesPage from './pages/AiServicesPage';
+import AuditLogsPage from './pages/AuditLogsPage';
+import ReviewQueuePage from './pages/ReviewQueuePage';
+import SpeakingGradingPage from './pages/SpeakingGradingPage';
 import { RefreshCw } from 'lucide-react';
+
+const WEB_ROLES = ['admin', 'lecturer'];
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -33,10 +43,18 @@ function ProtectedRoute({ children }) {
     );
   }
 
-  if (!user || user.role !== 'admin') {
+  if (!user || !WEB_ROLES.includes(user.role)) {
     return <Navigate to="/login" replace />;
   }
 
+  return children;
+}
+
+function RoleRoute({ allowedRoles, children }) {
+  const { user } = useAuth();
+  if (!user || !allowedRoles.includes(user.role)) {
+    return <Navigate to="/" replace />;
+  }
   return children;
 }
 
@@ -47,7 +65,7 @@ function PublicRoute({ children }) {
     return null;
   }
 
-  if (user && user.role === 'admin') {
+  if (user && WEB_ROLES.includes(user.role)) {
     return <Navigate to="/" replace />;
   }
 
@@ -69,7 +87,7 @@ export default function App() {
             }
           />
 
-          {/* Protected admin dashboard routes */}
+          {/* Protected web portal routes (Admin & Khoa Ngoại ngữ) */}
           <Route
             path="/"
             element={
@@ -79,10 +97,95 @@ export default function App() {
             }
           >
             <Route index element={<DashboardPage />} />
-            <Route path="users" element={<UsersPage />} />
-            <Route path="topics" element={<TopicsPage />} />
-            <Route path="exercises" element={<ExercisesPage />} />
+
+            {/* Khoa Ngoại ngữ (lecturer) ONLY — Academic Content & Moderation */}
+            <Route
+              path="topics"
+              element={
+                <RoleRoute allowedRoles={['lecturer']}>
+                  <TopicsPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="lessons"
+              element={
+                <RoleRoute allowedRoles={['lecturer']}>
+                  <LessonsPage />
+                </RoleRoute>
+              }
+            />
+            <Route path="exercises" element={<Navigate to="/lessons" replace />} />
+            <Route
+              path="practice"
+              element={
+                <RoleRoute allowedRoles={['lecturer']}>
+                  <PracticePage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="challenge-bank"
+              element={
+                <RoleRoute allowedRoles={['lecturer']}>
+                  <ChallengeBankPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="speaking-grading"
+              element={
+                <RoleRoute allowedRoles={['lecturer']}>
+                  <SpeakingGradingPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="review-queue"
+              element={
+                <RoleRoute allowedRoles={['lecturer']}>
+                  <ReviewQueuePage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="resources"
+              element={
+                <RoleRoute allowedRoles={['lecturer']}>
+                  <ResourcesPage />
+                </RoleRoute>
+              }
+            />
+
+            {/* Admin ONLY — Users, AI Services & Audit Logs */}
+            <Route
+              path="users"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <UsersPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="ai-services"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <AiServicesPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="audit-logs"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <AuditLogsPage />
+                </RoleRoute>
+              }
+            />
+
+            {/* Shared: Personal Account Settings & Student Feedback */}
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="feedback" element={<FeedbackPage />} />
           </Route>
 
           {/* Fallback route */}

@@ -1,208 +1,278 @@
-const Exercise = require('./exercise.model');
-const Topic = require('../topics/topic.model');
-const AudioAsset = require('../audio/audio.model');
+const { repositories } = require('../../database/repositories');
 const { AppError } = require('../../middleware/error');
 
 /**
- * List exercises for Admin with filtering and pagination
+ * Chuẩn hóa và kiểm tra hợp lệ danh sách câu hỏi cho bài tập Luyện nghe chọn hình (listening_image_choice)
  */
-async function listExercisesAdmin({ topicId, type, status, page = 1, limit = 20 }) {
-  const pageNum = Math.max(1, parseInt(page, 10) || 1);
-  const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
-  const skip = (pageNum - 1) * limitNum;
+function normalizeImageChoiceQuestions(rawQuestions) {
+  if (!Array.isArray(rawQuestions) || rawQuestions.length === 0) {
+    throw new AppError('Bài tập Nghe chọn hình cần có ít nhất 1 câu hỏi.', 400, 'VALIDATION_ERROR');
+  }
 
-  const filter = {};
-  if (topicId) filter.topicId = topicId;
-  if (type) filter.type = type;
-  if (status && ['draft', 'published', 'hidden'].includes(status)) filter.status = status;
+  return rawQuestions.map((q, idx) => {
+    const prompt = String(q?.prompt || '').trim();
+    if (!prompt) {
+      throw new AppError(`Câu hỏi số ${idx + 1}: Vui lòng nhập nội dung câu nghe tiếng Anh (Prompt).`, 400, 'VALIDATION_ERROR');
+    }
 
-  const [items, total] = await Promise.all([
-    Exercise.find(filter).sort({ order: 1, createdAt: -1 }).skip(skip).limit(limitNum),
-    Exercise.countDocuments(filter),
-  ]);
+    const rawOptions = Array.isArray(q?.options) ? q.options : [];
+    if (rawOptions.length < 2) {
+      throw new AppError(`Câu hỏi số ${idx + 1}: Cần có ít nhất 2 phương án hình ảnh để sinh viên lựa chọn.`, 400, 'VALIDATION_ERROR');
+    }
 
-  return {
-    items: items.map((e) => e.toJSON()),
-    pagination: {
-      page: pageNum,
-      limit: limitNum,
-      total,
-      totalPages: Math.ceil(total / limitNum) || 1,
-    },
-  };
+    const normalizedOptions = rawOptions.slice(0, 4).map((opt, optIdx) => {
+      const optLetter = String.fromCharCode(65 + optIdx); // A, B, C, D
+      if (typeof opt === 'string') {
+        return {
+          id: optLetter,
+          label: `Option ${optLetter}`,
+          labelVi: `Hình ${optLetter}`,
+          imageUrl: opt.trim(),
+        };
+      }
+      const id = String(opt?.id || optLetter).trim().toUpperCase();
+      const imageUrl = String(opt?.imageUrl || opt?.image || opt?.url || '').trim();
+      const label = String(opt?.label || opt?.en || opt?.text || `Option ${id}`).trim();
+      const labelVi = String(opt?.labelVi || opt?.vi || '').trim();
+      return {
+        id,
+        label,
+        labelVi,
+        imageUrl,
+      };
+    });
+
+    for (let j = 0; j < normalizedOptions.length; j++) {
+      if (!normalizedOptions[j].imageUrl) {
+        throw new AppError(
+          `Câu hỏi số ${idx + 1} - Hình ${normalizedOptions[j].id}: Vui lòng tải lên hoặc nhập đường dẫn hình ảnh.`,
+          400,
+          'VALIDATION_ERROR'
+        );
+      }
+    }
+
+    // Xác định phương án hình đúng (correctOptionId)
+    let correctOptionId = String(q?.correctOptionId || '').trim().toUpperCase();
+    const rawCorrectList = Array.isArray(q?.correctAnswers)
+      ? q.correctAnswers.map((c) => String(c || '').trim())
+      : (q?.correctAnswer ? [String(q.correctAnswer).trim()] : []);
+
+    if (!correctOptionId || !normalizedOptions.some((o) => o.id === correctOptionId)) {
+      const matchedOpt = normalizedOptions.find((o) =>
+        rawCorrectList.some(
+          (c) =>
+            c.toUpperCase() === o.id ||
+            (o.label && c.toLowerCase() === o.label.toLowerCase()) ||
+            (o.imageUrl && c === o.imageUrl)
+        )
+      );
+      correctOptionId = matchedOpt ? matchedOpt.id : normalizedOptions[0].id;
+    }
+
+    const correctOpt = normalizedOptions.find((o) => o.id === correctOptionId) || normalizedOptions[0];
+    const correctAnswers = Array.from(
+      new Set([correctOpt.id, correctOpt.label, correctOpt.imageUrl].filter(Boolean))
+    );
+
+    return {
+      qid: String(q?.qid || `q${idx + 1}`),
+      prompt,
+      promptVi: String(q?.promptVi || '').trim(),
+      questionText: String(
+        q?.questionText || 'Hình ảnh nào minh họa đúng chỉ dẫn / mô tả bạn vừa nghe?'
+      ).trim(),
+      audioUrl: String(q?.audioUrl || '').trim(),
+      options: normalizedOptions,
+      correctOptionId: correctOpt.id,
+      correctAnswers,
+      explanation: String(q?.explanation || '').trim(),
+    };
+  });
 }
 
-/**
- * Create a new Exercise in draft status
- */
-async function createExercise(exerciseData, adminId) {
-  const { topicId, title, type, instructions, level, order, questions, speaking, audioAssetId, isDemo } = exerciseData;
+async function listExercisesAdmin({ topicId, lessonId, type, status, category, page, limit } = {}) {
+  return repositories.exercises.listAdmin({ topicId, lessonId, type, status, category, page, limit });
+}
 
-  if (!topicId || !title || !type) {
-    throw new AppError('topicId, title và type là bắt buộc', 400, 'VALIDATION_ERROR');
+async function createExercise(payload, adminId) {
+  const title = (payload.title || '').trim();
+  const lessonId = payload.lessonId || null;
+  let topicId = payload.topicId || null;
+  let lesson = null;
+
+  if (!title) {
+    throw new AppError('Tiêu đề bài tập không được để trống', 400, 'VALIDATION_ERROR');
   }
 
-  const topic = await Topic.findById(topicId);
+  if (lessonId) {
+    lesson = await repositories.lessons.findById(lessonId);
+    if (!lesson) {
+      throw new AppError('Bài học nguồn được chọn không tồn tại', 404, 'LESSON_NOT_FOUND');
+    }
+    topicId = lesson.topicId;
+  }
+
+  if (!topicId) {
+    throw new AppError('Vui lòng chọn bài học (thuộc chủ đề) cho bài tập', 400, 'VALIDATION_ERROR');
+  }
+
+  const topic = await repositories.topics.findById(topicId);
   if (!topic) {
-    throw new AppError('Chủ đề (Topic) không tồn tại', 404, 'NOT_FOUND');
+    throw new AppError('Chủ đề được chọn không tồn tại', 404, 'TOPIC_NOT_FOUND');
   }
 
-  const validTypes = ['listening_mcq', 'listening_fill_blank', 'speaking_shadowing'];
-  if (!validTypes.includes(type)) {
-    throw new AppError('Loại bài tập không hợp lệ cho MVP', 400, 'VALIDATION_ERROR');
+  const isRoleplay = payload.type === 'speaking_roleplay';
+  const isImageChoice = payload.type === 'listening_image_choice';
+  const rawTranscriptEn = (payload.transcriptEn || payload.transcript || '').trim();
+  const rawTranscriptVi = (payload.transcriptVi || '').trim();
+  const transcriptEn = isRoleplay ? '' : (rawTranscriptEn || lesson?.transcriptEn || '');
+  const transcriptVi = isRoleplay ? '' : (rawTranscriptVi || lesson?.transcriptVi || '');
+
+  if (isRoleplay && payload.speaking && Array.isArray(payload.speaking.roleplayTurns)) {
+    if (payload.speaking.roleplayTurns.length > 10) {
+      throw new AppError('Kịch bản hội thoại nhập vai chỉ được tối đa 10 lượt đối đáp.', 400, 'VALIDATION_ERROR');
+    }
+    payload.speaking.roleplayTurns = payload.speaking.roleplayTurns.slice(0, 10).map((t, idx) => ({
+      ...t,
+      turnIndex: idx + 1,
+      audioUrl: (t.audioUrl || '').trim(),
+    }));
   }
 
-  const exercise = await Exercise.create({
+  let normalizedQuestions = Array.isArray(payload.questions) ? payload.questions : [];
+  if (isImageChoice) {
+    normalizedQuestions = normalizeImageChoiceQuestions(normalizedQuestions);
+  }
+
+  const created = await repositories.exercises.create({
     topicId,
-    title: title.trim(),
-    type,
-    instructions: instructions ? instructions.trim() : '',
-    level: level ? parseInt(level, 10) : 1,
-    order: order ? parseInt(order, 10) : 0,
-    status: 'draft',
-    audioAssetId: audioAssetId || null,
-    questions: Array.isArray(questions) ? questions : [],
-    speaking: speaking || {},
-    isDemo: Boolean(isDemo),
-    createdBy: adminId,
+    lessonId,
+    category: payload.category || 'practice',
+    type: payload.type || 'listening_general',
+    title,
+    titleVi: (payload.titleVi || '').trim(),
+    instructions: (payload.instructions || '').trim(),
+    cefrLevel: payload.cefrLevel || lesson?.cefrLevel || topic.cefrLevel || 'A1',
+    level: Number(payload.level) || lesson?.level || topic.level || 1,
+    order: Number(payload.order) || 1,
+    imageUrl: (payload.imageUrl || lesson?.imageUrl || topic.imageUrl || '').trim(),
+    audioAssetId: isRoleplay ? null : (payload.audioAssetId || lesson?.audioAssetId || null),
+    audioUrl: isRoleplay ? '' : ((payload.audioUrl || '').trim() || lesson?.audioUrl || ''),
+    transcriptEn,
+    transcriptVi,
+    questions: normalizedQuestions,
+    speaking: payload.speaking || null,
+    status: payload.status || 'draft',
+    isDemo: Boolean(payload.isDemo),
+    createdBy: adminId || null,
   });
 
-  return exercise.toJSON();
+  return created;
 }
 
-/**
- * Get exercise by ID (Admin)
- */
 async function getExerciseById(id) {
-  const exercise = await Exercise.findById(id);
+  const exercise = await repositories.exercises.findById(id);
   if (!exercise) {
-    throw new AppError('Không tìm thấy bài tập', 404, 'NOT_FOUND');
+    throw new AppError('Không tìm thấy bài học / bài tập', 404, 'EXERCISE_NOT_FOUND');
   }
-  return exercise.toJSON();
+  return exercise;
 }
 
-/**
- * Update Exercise metadata
- */
-async function updateExercise(id, updateData, adminId) {
-  const exercise = await Exercise.findById(id);
-  if (!exercise) {
-    throw new AppError('Không tìm thấy bài tập', 404, 'NOT_FOUND');
+async function updateExercise(id, payload, adminId) {
+  const existing = await repositories.exercises.findById(id);
+  if (!existing) {
+    throw new AppError('Không tìm thấy bài học / bài tập cần cập nhật', 404, 'EXERCISE_NOT_FOUND');
   }
 
-  if (updateData.title) exercise.title = updateData.title.trim();
-  if (updateData.instructions !== undefined) exercise.instructions = updateData.instructions.trim();
-  if (updateData.level !== undefined) exercise.level = parseInt(updateData.level, 10);
-  if (updateData.order !== undefined) exercise.order = parseInt(updateData.order, 10);
-  if (updateData.audioAssetId !== undefined) exercise.audioAssetId = updateData.audioAssetId || null;
-  if (updateData.questions !== undefined) exercise.questions = updateData.questions;
-  if (updateData.speaking !== undefined) exercise.speaking = updateData.speaking;
-  if (updateData.isDemo !== undefined) exercise.isDemo = Boolean(updateData.isDemo);
+  if (payload.lessonId) {
+    const lesson = await repositories.lessons.findById(payload.lessonId);
+    if (!lesson) {
+      throw new AppError('Bài học nguồn được chọn không tồn tại', 404, 'LESSON_NOT_FOUND');
+    }
+    payload.topicId = lesson.topicId;
+  }
 
-  exercise.updatedBy = adminId;
-  await exercise.save();
+  const effectiveType = payload.type || existing.type;
+  if (effectiveType === 'speaking_roleplay') {
+    payload.audioUrl = '';
+    payload.transcriptEn = '';
+    payload.transcriptVi = '';
+    payload.transcript = '';
+    if (payload.speaking && Array.isArray(payload.speaking.roleplayTurns)) {
+      if (payload.speaking.roleplayTurns.length > 10) {
+        throw new AppError('Kịch bản hội thoại nhập vai chỉ được tối đa 10 lượt đối đáp.', 400, 'VALIDATION_ERROR');
+      }
+      payload.speaking.roleplayTurns = payload.speaking.roleplayTurns.slice(0, 10).map((t, idx) => ({
+        ...t,
+        turnIndex: idx + 1,
+        audioUrl: (t.audioUrl || '').trim(),
+      }));
+    }
+  } else if (effectiveType === 'listening_image_choice' && payload.questions !== undefined) {
+    payload.questions = normalizeImageChoiceQuestions(payload.questions);
+  }
 
-  return exercise.toJSON();
+  const updated = await repositories.exercises.update(id, payload);
+  return updated;
 }
 
-/**
- * Publish Exercise with strict quality and content verification (DATABASE.md §5.4)
- */
 async function publishExercise(id, adminId) {
-  const exercise = await Exercise.findById(id);
-  if (!exercise) {
-    throw new AppError('Không tìm thấy bài tập', 404, 'NOT_FOUND');
+  const existing = await repositories.exercises.findById(id);
+  if (!existing) {
+    throw new AppError('Không tìm thấy bài học / bài tập', 404, 'EXERCISE_NOT_FOUND');
   }
-
-  const topic = await Topic.findById(exercise.topicId);
-  if (!topic) {
-    throw new AppError('Chủ đề của bài tập không tồn tại', 422, 'NOT_PUBLISHABLE');
-  }
-
-  // 1. Kiểm tra bài nghe (listening_*)
-  if (exercise.type.startsWith('listening_')) {
-    if (!exercise.audioAssetId) {
-      throw new AppError('Bài nghe bắt buộc phải gắn file audio hợp lệ trước khi công bố', 422, 'NOT_PUBLISHABLE');
-    }
-
-    const audioAsset = await AudioAsset.findById(exercise.audioAssetId);
-    if (!audioAsset || audioAsset.status !== 'active') {
-      throw new AppError('File audio của bài nghe không tồn tại hoặc đã bị xóa', 422, 'NOT_PUBLISHABLE');
-    }
-
-    if (!Array.isArray(exercise.questions) || exercise.questions.length === 0) {
-      throw new AppError('Bài nghe phải có ít nhất 1 câu hỏi', 422, 'NOT_PUBLISHABLE');
-    }
-
-    for (let i = 0; i < exercise.questions.length; i++) {
-      const q = exercise.questions[i];
-      if (!q.correctAnswers || q.correctAnswers.length === 0 || !q.correctAnswers[0].trim()) {
-        throw new AppError(`Câu hỏi số ${i + 1} chưa có đáp án đúng (correctAnswers)`, 422, 'NOT_PUBLISHABLE');
-      }
-
-      if (exercise.type === 'listening_mcq') {
-        if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6) {
-          throw new AppError(`Câu hỏi số ${i + 1} dạng MCQ phải có từ 2 đến 6 lựa chọn`, 422, 'NOT_PUBLISHABLE');
-        }
-        const hasValidAnswer = q.correctAnswers.every((ans) => q.options.includes(ans));
-        if (!hasValidAnswer) {
-          throw new AppError(`Đáp án đúng của câu hỏi số ${i + 1} phải nằm trong danh sách lựa chọn`, 422, 'NOT_PUBLISHABLE');
-        }
-      }
-
-      if (exercise.type === 'listening_fill_blank') {
-        if (!q.prompt.includes('___')) {
-          throw new AppError(`Câu hỏi số ${i + 1} dạng điền từ phải chứa ký hiệu '___'`, 422, 'NOT_PUBLISHABLE');
-        }
-      }
-    }
-  }
-
-  // 2. Kiểm tra bài nói (speaking_shadowing)
-  if (exercise.type === 'speaking_shadowing') {
-    if (!exercise.speaking || !exercise.speaking.targetText || !exercise.speaking.targetText.trim()) {
-      throw new AppError('Bài luyện nói shadowing bắt buộc phải có câu mẫu targetText', 422, 'NOT_PUBLISHABLE');
-    }
-
-    if (!exercise.instructions || !exercise.instructions.trim()) {
-      throw new AppError('Bài luyện nói bắt buộc phải có hướng dẫn thực hiện instructions', 422, 'NOT_PUBLISHABLE');
-    }
-  }
-
-  exercise.status = 'published';
-  exercise.publishedAt = new Date();
-  exercise.updatedBy = adminId;
-  await exercise.save();
-
-  return exercise.toJSON();
+  return repositories.exercises.setStatus(id, 'published');
 }
 
-/**
- * Hide Exercise
- */
 async function hideExercise(id, adminId) {
-  const exercise = await Exercise.findById(id);
-  if (!exercise) {
-    throw new AppError('Không tìm thấy bài tập', 404, 'NOT_FOUND');
+  const existing = await repositories.exercises.findById(id);
+  if (!existing) {
+    throw new AppError('Không tìm thấy bài học / bài tập', 404, 'EXERCISE_NOT_FOUND');
   }
-
-  exercise.status = 'hidden';
-  exercise.updatedBy = adminId;
-  await exercise.save();
-
-  return exercise.toJSON();
+  return repositories.exercises.setStatus(id, 'hidden');
 }
 
-/**
- * Get exercise for Student (Answers strictly hidden!)
- */
-async function getExerciseForStudent(id) {
-  const exercise = await Exercise.findOne({ _id: id, status: 'published' });
-  if (!exercise) {
-    throw new AppError('Không tìm thấy bài tập hoặc bài tập chưa được công bố', 404, 'NOT_FOUND');
+async function deleteExercise(id, adminId) {
+  const existing = await repositories.exercises.findById(id);
+  if (!existing) {
+    throw new AppError('Không tìm thấy bài học / bài tập cần xóa', 404, 'EXERCISE_NOT_FOUND');
+  }
+  await repositories.exercises.delete(id);
+  return { id, deleted: true };
+}
+
+async function getExerciseForStudent(id, userId = null) {
+  const exercise = await repositories.exercises.findById(id);
+  if (!exercise || exercise.status !== 'published') {
+    throw new AppError('Bài tập không tồn tại hoặc chưa được công bố', 404, 'EXERCISE_NOT_FOUND');
   }
 
-  return exercise.toStudentJSON();
+  // Phương án 2: Chặn truy cập trực tiếp bài tập thuộc bài học chưa mở khóa ở Học theo lộ trình
+  if (userId && exercise.lessonId && exercise.topicId) {
+    const { getTopicPathwayUnlockInfo } = require('../topics/topic.service');
+    const [unlockInfo, publishedLessons] = await Promise.all([
+      getTopicPathwayUnlockInfo(userId, exercise.topicId),
+      repositories.lessons.listPublishedByTopic(exercise.topicId),
+    ]);
+    if (unlockInfo.hasPathway) {
+      const idx = (publishedLessons || []).findIndex(
+        (l) => String(l.id) === String(exercise.lessonId)
+      );
+      if (idx > 0) {
+        const lessonOrder = Number(publishedLessons[idx].order) || idx + 1;
+        if (!unlockInfo.unlockedOrders.has(lessonOrder)) {
+          throw new AppError(
+            'Bài học này đang khóa. Hãy hoàn thành bài trước ở Học theo lộ trình hoặc Thi vượt để mở khóa ôn tập tự chọn.',
+            403,
+            'EXERCISE_LOCKED'
+          );
+        }
+      }
+    }
+  }
+
+  return exercise;
 }
 
 module.exports = {
@@ -212,5 +282,6 @@ module.exports = {
   updateExercise,
   publishExercise,
   hideExercise,
+  deleteExercise,
   getExerciseForStudent,
 };

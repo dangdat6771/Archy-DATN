@@ -1,6 +1,6 @@
 const crypto = require('crypto');
-const User = require('../users/user.model');
-const Session = require('./session.model');
+const bcrypt = require('bcryptjs');
+const { repositories } = require('../../database/repositories');
 const { AppError } = require('../../middleware/error');
 const {
   hashToken,
@@ -8,222 +8,212 @@ const {
   signAccessToken,
 } = require('./auth.utils');
 
-const REFRESH_TTL_DAYS = 14;
+function toSafeUser(user) {
+  if (!user) return null;
+  return {
+    id: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    role: user.role,
+    status: user.status || 'active',
+    mustChangePassword: Boolean(user.mustChangePassword),
+    createdAt: user.createdAt || null,
+    updatedAt: user.updatedAt || null,
+    lastLoginAt: user.lastLoginAt || null,
+  };
+}
 
-/**
- * Handle user login
- */
-async function login({ email, password, clientType = 'mobile' }) {
+async function login({ email, password, clientType = 'web' }) {
   if (!email || !password) {
-    throw new AppError('Email và mật khẩu là bắt buộc', 400, 'VALIDATION_ERROR');
+    throw new AppError('Vui lòng nhập đầy đủ email và mật khẩu', 400, 'VALIDATION_ERROR');
   }
 
-  // Find user and include passwordHash
-  const user = await User.findOne({ email: email.toLowerCase().trim() }).select('+passwordHash');
-
-  // Unified error response to prevent user enumeration
-  if (!user || user.status === 'disabled') {
+  const user = await repositories.users.findByEmail(email);
+  if (!user) {
     throw new AppError('Email hoặc mật khẩu không chính xác', 401, 'INVALID_CREDENTIALS');
   }
 
-  const isMatch = await user.comparePassword(password);
-  if (!isMatch) {
+  const isPasswordMatch = await bcrypt.compare(password, user.passwordHash);
+  if (!isPasswordMatch) {
     throw new AppError('Email hoặc mật khẩu không chính xác', 401, 'INVALID_CREDENTIALS');
   }
 
-  // Update last login
-  user.lastLoginAt = new Date();
-  await user.save();
+  if (user.status === 'disabled') {
+    throw new AppError('Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.', 403, 'ACCOUNT_DISABLED');
+  }
 
-  // Create new session family
-  const familyId = crypto.randomUUID();
+  // Phân quyền: Cổng Web quản trị cho phép Admin (vận hành) & Khoa Ngoại ngữ (lecturer - học thuật)
+  if (clientType === 'web' && !['admin', 'lecturer'].includes(user.role)) {
+    throw new AppError(
+      'Chỉ tài khoản Quản trị hệ thống hoặc Khoa Ngoại ngữ mới có quyền đăng nhập cổng Web',
+      403,
+      'FORBIDDEN'
+    );
+  }
+  // App Mobile chỉ cho phép sinh viên
+  if (clientType === 'mobile' && user.role !== 'student') {
+    throw new AppError(
+      'Tài khoản quản trị / giảng viên vui lòng đăng nhập trên cổng Web quản trị',
+      403,
+      'FORBIDDEN'
+    );
+  }
+
+  // Cập nhật thời điểm đăng nhập gần nhất
+  await repositories.users.update(user.id, { lastLoginAt: new Date() });
+
+  // Tạo Refresh Token & Token Family (Cơ chế chống trộm token)
   const plainRefreshToken = generateRandomToken();
-  const expiresAt = new Date(Date.now() + REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000);
+  const tokenHash = hashToken(plainRefreshToken);
+  const familyId = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000); // 14 ngày
 
-  await Session.create({
-    userId: user._id,
+  await repositories.sessions.create({
+    userId: user.id,
+    tokenHash,
     familyId,
-    tokenHash: hashToken(plainRefreshToken),
-    clientType: clientType === 'web' ? 'web' : 'mobile',
-    issuedAt: new Date(),
+    clientType,
     expiresAt,
   });
 
   const accessToken = signAccessToken(user);
 
   return {
-    user: user.toJSON(),
     accessToken,
     refreshToken: plainRefreshToken,
     expiresAt,
     clientType,
+    user: toSafeUser(user),
   };
 }
 
-/**
- * Rotate refresh token with reuse detection
- */
-async function refresh({ refreshToken, clientType = 'mobile' }) {
+async function refresh({ refreshToken, clientType = 'web' }) {
   if (!refreshToken) {
-    throw new AppError('Thiếu refresh token', 401, 'REFRESH_INVALID');
+    throw new AppError('Thiếu refresh token', 400, 'VALIDATION_ERROR');
   }
 
   const tokenHash = hashToken(refreshToken);
-  const session = await Session.findOne({ tokenHash });
+  const session = await repositories.sessions.findByTokenHash(tokenHash);
 
   if (!session) {
-    throw new AppError('Refresh token không hợp lệ hoặc không tồn tại', 401, 'REFRESH_INVALID');
+    throw new AppError('Phiên đăng nhập không hợp lệ hoặc đã hết hạn', 401, 'INVALID_REFRESH_TOKEN');
   }
 
-  // Check expiration
-  if (session.expiresAt < new Date()) {
-    throw new AppError('Refresh token đã hết hạn. Vui lòng đăng nhập lại.', 401, 'REFRESH_INVALID');
+  // Phát hiện tấn công Token Reuse (token cũ đã bị thu hồi nhưng bị dùng lại)
+  if (session.isRevoked) {
+    await repositories.sessions.revokeByFamily(session.familyId);
+    throw new AppError('Cảnh báo bảo mật: Token đã hết hiệu lực bị tái sử dụng. Đã thu hồi toàn bộ phiên đăng nhập.', 401, 'TOKEN_REUSE_DETECTED');
   }
 
-  // REUSE DETECTION: If token was already revoked
-  if (session.revokedAt !== null) {
-    if (session.revokedReason === 'rotated') {
-      // Refresh token was already used -> Potential token theft!
-      // Revoke the entire family
-      await Session.updateMany(
-        { familyId: session.familyId, revokedAt: null },
-        { revokedAt: new Date(), revokedReason: 'reuse_detected' }
-      );
-
-      throw new AppError(
-        'Phát hiện refresh token bị sử dụng lại. Toàn bộ phiên liên quan đã bị thu hồi vì lý do bảo mật. Vui lòng đăng nhập lại.',
-        401,
-        'REFRESH_REUSED'
-      );
-    }
-
-    throw new AppError('Refresh token đã bị thu hồi. Vui lòng đăng nhập lại.', 401, 'REFRESH_INVALID');
+  if (new Date(session.expiresAt) < new Date()) {
+    throw new AppError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 401, 'REFRESH_TOKEN_EXPIRED');
   }
 
-  // Find user and verify active status
-  const user = await User.findById(session.userId);
+  const user = await repositories.users.findById(session.userId);
   if (!user || user.status === 'disabled') {
-    session.revokedAt = new Date();
-    session.revokedReason = 'account_disabled';
-    await session.save();
-    throw new AppError('Tài khoản đã bị khóa hoặc không tồn tại', 403, 'ACCOUNT_DISABLED');
+    throw new AppError('Tài khoản không tồn tại hoặc đã bị khóa', 401, 'ACCOUNT_DISABLED');
   }
 
-  // Rotate token: invalidate old session
-  const newPlainRefreshToken = generateRandomToken();
-  const newHash = hashToken(newPlainRefreshToken);
+  // Cấp Refresh Token mới cùng family_id (Token Rotation)
+  const nextPlainRefreshToken = generateRandomToken();
+  const nextTokenHash = hashToken(nextPlainRefreshToken);
+  const nextExpiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
 
-  session.revokedAt = new Date();
-  session.revokedReason = 'rotated';
-  session.replacedByHash = newHash;
-  await session.save();
-
-  // Create new session in the same family, preserving original absolute expiration
-  await Session.create({
-    userId: user._id,
-    familyId: session.familyId,
-    tokenHash: newHash,
-    clientType: clientType || session.clientType,
-    issuedAt: new Date(),
-    expiresAt: session.expiresAt,
+  await repositories.sessions.rotate({
+    oldTokenHash: tokenHash,
+    nextTokenHash,
+    expiresAt: nextExpiresAt,
   });
 
   const accessToken = signAccessToken(user);
 
   return {
-    user: user.toJSON(),
     accessToken,
-    refreshToken: newPlainRefreshToken,
-    expiresAt: session.expiresAt,
+    refreshToken: nextPlainRefreshToken,
+    expiresAt: nextExpiresAt,
+    clientType: session.clientType || clientType,
+    user: toSafeUser(user),
   };
 }
 
-/**
- * Handle logout and revoke session family
- */
 async function logout({ refreshToken, userId }) {
   if (refreshToken) {
     const tokenHash = hashToken(refreshToken);
-    const session = await Session.findOne({ tokenHash });
+    const session = await repositories.sessions.findByTokenHash(tokenHash);
     if (session) {
-      await Session.updateMany(
-        { familyId: session.familyId, revokedAt: null },
-        { revokedAt: new Date(), revokedReason: 'logout' }
-      );
-      return { message: 'Đăng xuất thành công' };
+      await repositories.sessions.revokeByFamily(session.familyId);
     }
-  }
-
-  if (userId) {
-    await Session.updateMany(
-      { userId, revokedAt: null },
-      { revokedAt: new Date(), revokedReason: 'logout' }
-    );
+  } else if (userId) {
+    await repositories.sessions.revokeByUser(userId);
   }
 
   return { message: 'Đăng xuất thành công' };
 }
 
-/**
- * Change user password
- */
-async function changePassword({ userId, currentPassword, newPassword, clientType = 'mobile' }) {
+async function changePassword({ userId, currentPassword, newPassword, clientType = 'web' }) {
   if (!currentPassword || !newPassword) {
-    throw new AppError('Mật khẩu hiện tại và mật khẩu mới là bắt buộc', 400, 'VALIDATION_ERROR');
+    throw new AppError('Vui lòng nhập mật khẩu hiện tại và mật khẩu mới', 400, 'VALIDATION_ERROR');
   }
 
-  if (newPassword.length < 8) {
-    throw new AppError('Mật khẩu mới phải có tối thiểu 8 ký tự', 400, 'VALIDATION_ERROR');
+  if (newPassword.length < 6) {
+    throw new AppError('Mật khẩu mới phải có tối thiểu 6 ký tự', 400, 'VALIDATION_ERROR');
   }
 
-  if (currentPassword === newPassword) {
-    throw new AppError('Mật khẩu mới không được trùng với mật khẩu hiện tại', 400, 'VALIDATION_ERROR');
-  }
-
-  const user = await User.findById(userId).select('+passwordHash');
+  const user = await repositories.users.findById(userId);
   if (!user) {
-    throw new AppError('Không tìm thấy người dùng', 404, 'NOT_FOUND');
+    throw new AppError('Người dùng không tồn tại', 404, 'USER_NOT_FOUND');
   }
 
-  const isMatch = await user.comparePassword(currentPassword);
-  if (!isMatch) {
-    throw new AppError('Mật khẩu hiện tại không chính xác', 400, 'INVALID_CREDENTIALS');
+  const isCurrentMatch = await bcrypt.compare(currentPassword, user.passwordHash);
+  if (!isCurrentMatch) {
+    throw new AppError('Mật khẩu hiện tại không chính xác', 400, 'INVALID_CURRENT_PASSWORD');
   }
 
-  // Update password and bump tokenVersion to invalidate existing access tokens
-  user.passwordHash = await User.hashPassword(newPassword);
-  user.mustChangePassword = false;
-  user.tokenVersion = (user.tokenVersion || 0) + 1;
-  await user.save();
+  const newHash = await bcrypt.hash(newPassword, 10);
+  const updatedUser = await repositories.users.update(userId, {
+    passwordHash: newHash,
+    mustChangePassword: false,
+    tokenVersion: user.tokenVersion + 1, // Hủy tức thì các access token cũ trên mọi thiết bị
+  });
 
-  // Revoke all existing sessions
-  await Session.updateMany(
-    { userId: user._id, revokedAt: null },
-    { revokedAt: new Date(), revokedReason: 'password_changed' }
-  );
+  // Hủy toàn bộ phiên đăng nhập cũ
+  await repositories.sessions.revokeByUser(userId);
 
-  // Issue new session for current user
-  const familyId = crypto.randomUUID();
+  // Tạo phiên mới cho thiết bị hiện tại
   const plainRefreshToken = generateRandomToken();
-  const expiresAt = new Date(Date.now() + REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000);
+  const tokenHash = hashToken(plainRefreshToken);
+  const familyId = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
 
-  await Session.create({
-    userId: user._id,
+  await repositories.sessions.create({
+    userId: updatedUser.id,
+    tokenHash,
     familyId,
-    tokenHash: hashToken(plainRefreshToken),
-    clientType: clientType === 'web' ? 'web' : 'mobile',
-    issuedAt: new Date(),
+    clientType,
     expiresAt,
   });
 
-  const accessToken = signAccessToken(user);
+  const accessToken = signAccessToken(updatedUser);
 
   return {
-    user: user.toJSON(),
     accessToken,
     refreshToken: plainRefreshToken,
     expiresAt,
+    clientType,
+    user: toSafeUser(updatedUser),
   };
+}
+
+async function updateProfile({ userId, displayName }) {
+  if (!displayName || !displayName.trim()) {
+    throw new AppError('Tên hiển thị không được để trống', 400, 'VALIDATION_ERROR');
+  }
+
+  const updatedUser = await repositories.users.update(userId, {
+    displayName: displayName.trim(),
+  });
+
+  return toSafeUser(updatedUser);
 }
 
 module.exports = {
@@ -231,4 +221,6 @@ module.exports = {
   refresh,
   logout,
   changePassword,
+  updateProfile,
+  toSafeUser,
 };

@@ -1,4 +1,4 @@
-const crypto = require('crypto');
+﻿const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { config } = require('../../config');
 
@@ -48,12 +48,12 @@ function generateRandomPassword(length = 10) {
 
 /**
  * Sign JWT Access Token
- * @param {object} user Mongoose user document or object
+ * @param {object} user User record
  * @returns {string}
  */
 function signAccessToken(user) {
   const payload = {
-    sub: user._id ? user._id.toString() : user.id,
+    sub: String(user.id),
     role: user.role,
     tokenVersion: user.tokenVersion || 0,
   };
@@ -79,3 +79,4 @@ module.exports = {
   signAccessToken,
   verifyAccessToken,
 };
+

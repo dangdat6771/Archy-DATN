@@ -13,7 +13,8 @@ const upload = multer({
   },
 });
 
-router.use(requireAuth, requireRole('admin'), requirePasswordChanged);
+// Phân tách nhiệm vụ (RBAC): Chỉ Khoa Ngoại ngữ (lecturer) mới có quyền quản lý kho audio học liệu
+router.use(requireAuth, requireRole('lecturer'), requirePasswordChanged);
 
 // Upload audio MP3
 router.post('/', upload.single('file'), audioController.uploadAudio);

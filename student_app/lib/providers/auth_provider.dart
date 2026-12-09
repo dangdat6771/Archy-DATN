@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../core/api/api_client.dart';
 import '../core/constants/api_endpoints.dart';
+import '../core/services/attempt_session_service.dart';
 import '../core/storage/storage_service.dart';
 import '../models/user_model.dart';
 
@@ -20,12 +21,14 @@ class AuthProvider extends ChangeNotifier {
   AuthStatus _status = AuthStatus.initial;
   UserModel? _user;
   String? _errorMessage;
+  bool _isSubmitting = false;
 
   AuthStatus get status => _status;
   UserModel? get user => _user;
   String? get errorMessage => _errorMessage;
   bool get isAuthenticated => _status == AuthStatus.authenticated;
   bool get mustChangePassword => _status == AuthStatus.mustChangePassword;
+  bool get isSubmitting => _isSubmitting;
 
   AuthProvider() {
     _api.onSessionExpired = () {
@@ -70,7 +73,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<bool> login(String email, String password) async {
-    _status = AuthStatus.loading;
+    _isSubmitting = true;
     _errorMessage = null;
     notifyListeners();
 
@@ -117,16 +120,17 @@ class AuthProvider extends ChangeNotifier {
         _status = AuthStatus.authenticated;
       }
 
+      _isSubmitting = false;
       notifyListeners();
       return true;
     } on ApiException catch (e) {
       _errorMessage = e.message;
-      _status = AuthStatus.unauthenticated;
+      _isSubmitting = false;
       notifyListeners();
       return false;
     } catch (e) {
       _errorMessage = 'Không thể đăng nhập: ${e.toString()}';
-      _status = AuthStatus.unauthenticated;
+      _isSubmitting = false;
       notifyListeners();
       return false;
     }
@@ -181,6 +185,7 @@ class AuthProvider extends ChangeNotifier {
       await _api.post(ApiEndpoints.logout).catchError((_) {});
     } finally {
       await _storage.clearAll();
+      await AttemptSessionService.instance.clearAllLocalDrafts();
       _user = null;
       _status = AuthStatus.unauthenticated;
       _errorMessage = null;

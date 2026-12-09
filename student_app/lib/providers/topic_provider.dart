@@ -33,23 +33,38 @@ class TopicProvider extends ChangeNotifier {
             .whereType<Map<String, dynamic>>()
             .map((item) => TopicModel.fromJson(item))
             .toList();
+        if (_selectedTopic != null) {
+          final updated = _topics.where((t) => t.id == _selectedTopic!.id).firstOrNull;
+          if (updated != null) {
+            _selectedTopic = updated;
+          }
+        }
+        debugPrint('[TopicProvider] Successfully loaded ${_topics.length} topics from backend: ${_topics.map((t) => t.title).toList()}');
       } else {
         _topics = [];
+        debugPrint('[TopicProvider] Backend returned empty or non-list topics');
       }
     } on ApiException catch (e) {
       _errorMessage = e.message;
+      debugPrint('[TopicProvider] ApiException loading topics: ${e.message} (status: ${e.statusCode})');
     } catch (e) {
       _errorMessage = 'Không thể tải danh sách chủ đề: ${e.toString()}';
+      debugPrint('[TopicProvider] Unexpected error loading topics: $e');
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  Future<void> loadTopicDetail(String topicId) async {
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
+  Future<void> loadTopicDetail(String topicId, {bool silent = false}) async {
+    if (_selectedTopic?.id != topicId) {
+      _selectedTopic = null;
+    }
+    if (!silent) {
+      _isLoading = true;
+      _errorMessage = null;
+      notifyListeners();
+    }
 
     try {
       final res = await _api.get(ApiEndpoints.topicDetail(topicId));
@@ -58,11 +73,11 @@ class TopicProvider extends ChangeNotifier {
         _selectedTopic = TopicModel.fromJson(topicData);
       }
     } on ApiException catch (e) {
-      _errorMessage = e.message;
+      if (!silent) _errorMessage = e.message;
     } catch (e) {
-      _errorMessage = 'Không thể tải chi tiết chủ đề: ${e.toString()}';
+      if (!silent) _errorMessage = 'Không thể tải chi tiết chủ đề: ${e.toString()}';
     } finally {
-      _isLoading = false;
+      if (!silent) _isLoading = false;
       notifyListeners();
     }
   }

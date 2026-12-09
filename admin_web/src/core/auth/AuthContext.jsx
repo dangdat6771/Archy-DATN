@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { api, setAccessToken, clearAccessToken } from '../api/client';
 
 const AuthContext = createContext(null);
+const WEB_ROLES = ['admin', 'lecturer'];
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -13,7 +14,7 @@ export function AuthProvider({ children }) {
       try {
         const res = await api.post('/auth/refresh');
         if (res?.data?.accessToken && res?.data?.user) {
-          if (res.data.user.role === 'admin') {
+          if (WEB_ROLES.includes(res.data.user.role)) {
             setAccessToken(res.data.accessToken);
             setUser(res.data.user);
           } else {
@@ -40,9 +41,9 @@ export function AuthProvider({ children }) {
       clientType: 'web',
     });
 
-    if (res.data.user.role !== 'admin') {
+    if (!WEB_ROLES.includes(res.data.user.role)) {
       await api.post('/auth/logout').catch(() => {});
-      throw new Error('Tài khoản này không có quyền truy cập trang quản trị Admin');
+      throw new Error('Tài khoản này không có quyền truy cập Cổng quản trị Web');
     }
 
     setAccessToken(res.data.accessToken);
@@ -71,6 +72,21 @@ export function AuthProvider({ children }) {
     }
     if (res?.data?.user) {
       setUser(res.data.user);
+      // Nếu admin đang bật "Nhớ mật khẩu", tự động đồng bộ mật khẩu mới vào bộ nhớ trình duyệt
+      try {
+        const raw = localStorage.getItem('archy_admin_remembered_credentials');
+        if (raw) {
+          const parsed = JSON.parse(decodeURIComponent(escape(atob(raw))));
+          if (parsed?.email) {
+            const updated = btoa(
+              unescape(encodeURIComponent(JSON.stringify({ email: parsed.email, password: newPassword })))
+            );
+            localStorage.setItem('archy_admin_remembered_credentials', updated);
+          }
+        }
+      } catch {
+        // Ignore storage sync error
+      }
     }
     return res.data.user;
   }
@@ -83,6 +99,8 @@ export function AuthProvider({ children }) {
         login,
         logout,
         changePassword,
+        isAdmin: user?.role === 'admin',
+        isLecturer: user?.role === 'lecturer',
         mustChangePassword: Boolean(user?.mustChangePassword),
       }}
     >

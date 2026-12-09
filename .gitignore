@@ -35,7 +35,9 @@ lerna-debug.log*
 /storage/
 backend/storage/
 !student_app/lib/core/storage/
-uploads/
+/uploads/
+backend/uploads/
+!backend/src/modules/uploads/
 *.mp3
 *.wav
 *.m4a
@@ -82,3 +84,9 @@ student_app/.flutter-plugins-dependencies
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# --- Thesis Docs & Demo Video Assets (stored locally outside GitHub) ---
+video_demo_assets/
+*.docx
+*.mp4
+*.zip

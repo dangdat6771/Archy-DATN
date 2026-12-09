@@ -1,10 +1,9 @@
 const express = require('express');
 const audioController = require('./audio.controller');
-const { requireAuth } = require('../../middleware/auth');
 
 const router = express.Router();
 
-// Stream audio for authenticated students/users
-router.get('/:id', requireAuth, audioController.streamAudio);
+// Cho phép phát trực tiếp qua thẻ <audio> trên Web Admin & AudioPlayer trên Mobile App
+router.get('/:id', audioController.streamAudio);
 
 module.exports = router;

@@ -1,82 +1,58 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const AudioAsset = require('./audio.model');
 const { config } = require('../../config');
+const { repositories } = require('../../database/repositories');
 const { AppError } = require('../../middleware/error');
 
-const STORAGE_DIR = path.resolve(__dirname, '../../../storage/audio');
-
-// Ensure audio storage directory exists
-if (!fs.existsSync(STORAGE_DIR)) {
-  fs.mkdirSync(STORAGE_DIR, { recursive: true });
+function getStorageDir() {
+  const dir = path.resolve(__dirname, '../../../', config.audio.storagePath || './storage/audio');
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  return dir;
 }
 
-/**
- * Save an uploaded audio file and create AudioAsset metadata
- * @param {object} file Multer file object
- * @param {string} uploadedByAdminId
- * @returns {Promise<object>}
- */
-async function saveAudio(file, uploadedByAdminId) {
-  if (!file) {
-    throw new AppError('Vui lòng chọn file audio MP3 để tải lên', 400, 'VALIDATION_ERROR');
+async function saveAudio(file, userId) {
+  if (!file || !file.buffer) {
+    throw new AppError('Vui lòng chọn file âm thanh để tải lên', 400, 'VALIDATION_ERROR');
   }
 
-  // Validate file extension and MIME type
-  const ext = path.extname(file.originalname).toLowerCase();
-  if (ext !== '.mp3' || !['audio/mpeg', 'audio/mp3'].includes(file.mimetype)) {
-    throw new AppError('Hệ thống chỉ chấp nhận định dạng audio/mpeg (.mp3)', 400, 'VALIDATION_ERROR');
-  }
+  const dir = getStorageDir();
+  const ext = path.extname(file.originalname || '.wav').toLowerCase() || '.wav';
+  const storageFilename = `${crypto.randomUUID()}${ext}`;
+  const filePath = path.join(dir, storageFilename);
 
-  // Max 5MB
-  if (file.size > 5 * 1024 * 1024) {
-    throw new AppError('Dung lượng file audio không được vượt quá 5MB', 413, 'PAYLOAD_TOO_LARGE');
-  }
+  fs.writeFileSync(filePath, file.buffer);
 
-  const storageKey = `${crypto.randomUUID()}.mp3`;
-  const destinationPath = path.join(STORAGE_DIR, storageKey);
-
-  // Write file to local disk
-  await fs.promises.writeFile(destinationPath, file.buffer);
-
-  const asset = await AudioAsset.create({
-    storageType: 'local',
-    storageKey,
-    originalFilename: file.originalname,
-    mimeType: 'audio/mpeg',
-    sizeBytes: file.size,
-    status: 'active',
-    uploadedBy: uploadedByAdminId,
+  const asset = await repositories.audioAssets.create({
+    originalName: file.originalname || storageFilename,
+    storageFilename,
+    mimeType: file.mimetype || 'audio/mpeg',
+    sizeBytes: file.size || file.buffer.length,
+    uploadedBy: userId || null,
   });
 
-  return asset.toJSON();
+  return asset;
 }
 
-/**
- * Get audio asset and file path for streaming
- * @param {string} id AudioAsset ID
- * @returns {Promise<{ asset: object, filePath: string }>}
- */
 async function getAudioForStream(id) {
-  const asset = await AudioAsset.findById(id);
-  if (!asset || asset.status !== 'active') {
-    throw new AppError('Không tìm thấy file audio hoặc file đã bị xóa', 404, 'NOT_FOUND');
+  const asset = await repositories.audioAssets.findActiveById(id);
+  if (!asset) {
+    throw new AppError('Không tìm thấy file âm thanh', 404, 'AUDIO_NOT_FOUND');
   }
 
-  const filePath = path.join(STORAGE_DIR, asset.storageKey);
+  const dir = getStorageDir();
+  const filePath = path.join(dir, asset.storageFilename);
+
   if (!fs.existsSync(filePath)) {
-    throw new AppError('File audio vật lý không tồn tại trên hệ thống', 404, 'NOT_FOUND');
+    throw new AppError('Tệp âm thanh không tồn tại trên hệ thống lưu trữ', 404, 'AUDIO_FILE_MISSING');
   }
 
-  return {
-    asset: asset.toJSON(),
-    filePath,
-  };
+  return { asset, filePath };
 }
 
 module.exports = {
-  STORAGE_DIR,
   saveAudio,
   getAudioForStream,
 };

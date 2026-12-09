@@ -4,7 +4,8 @@ const { requireAuth, requireRole, requirePasswordChanged } = require('../../midd
 
 const router = express.Router();
 
-router.use(requireAuth, requireRole('admin'), requirePasswordChanged);
+// Phân tách nhiệm vụ (RBAC): Chỉ Khoa Ngoại ngữ (lecturer) mới có quyền soạn/sửa/duyệt chủ đề
+router.use(requireAuth, requireRole('lecturer'), requirePasswordChanged);
 
 router.get('/', topicController.listTopicsAdmin);
 router.post('/', topicController.createTopic);
@@ -12,5 +13,6 @@ router.get('/:id', topicController.getTopicById);
 router.patch('/:id', topicController.updateTopic);
 router.post('/:id/publish', topicController.publishTopic);
 router.post('/:id/hide', topicController.hideTopic);
+router.delete('/:id', topicController.deleteTopic);
 
 module.exports = router;

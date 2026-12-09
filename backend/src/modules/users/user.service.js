@@ -1,145 +1,154 @@
-const User = require('./user.model');
-const Session = require('../auth/session.model');
-const { generateRandomPassword } = require('../auth/auth.utils');
+const bcrypt = require('bcryptjs');
+const { repositories } = require('../../database/repositories');
 const { AppError } = require('../../middleware/error');
+const { generateRandomPassword } = require('../auth/auth.utils');
+const { toSafeUser } = require('../auth/auth.service');
+const governanceService = require('../governance/governance.service');
 
-/**
- * List users with pagination and filtering
- */
-async function listUsers({ page = 1, limit = 10, role, status, q }) {
-  const pageNum = Math.max(1, parseInt(page, 10) || 1);
-  const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
-  const skip = (pageNum - 1) * limitNum;
-
-  const filter = {};
-
-  if (role && ['student', 'admin'].includes(role)) {
-    filter.role = role;
-  }
-
-  if (status && ['active', 'disabled'].includes(status)) {
-    filter.status = status;
-  }
-
-  if (q && typeof q === 'string' && q.trim()) {
-    const searchRegex = new RegExp(q.trim(), 'i');
-    filter.$or = [{ email: searchRegex }, { displayName: searchRegex }];
-  }
-
-  const [items, total] = await Promise.all([
-    User.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limitNum),
-    User.countDocuments(filter),
-  ]);
-
+async function listUsers({ page, limit, role, status, q }) {
+  const result = await repositories.users.list({ page, limit, role, status, q });
+  const items = result.users.map(toSafeUser);
   return {
-    items: items.map((u) => u.toJSON()),
+    items,
+    users: items,
     pagination: {
-      page: pageNum,
-      limit: limitNum,
-      total,
-      totalPages: Math.ceil(total / limitNum) || 1,
+      total: result.total,
+      page: result.page,
+      limit: result.limit,
+      totalPages: result.totalPages,
     },
+    total: result.total,
+    page: result.page,
+    limit: result.limit,
+    totalPages: result.totalPages,
   };
 }
 
-/**
- * Create a new student account (Admin only)
- */
-async function createStudent({ email, displayName, createdByAdminId }) {
+async function createStudent({ email, displayName, role = 'student', actor, ipAddress }) {
   if (!email || !displayName) {
-    throw new AppError('Email và tên hiển thị là bắt buộc', 400, 'VALIDATION_ERROR');
+    throw new AppError('Email và tên người dùng không được để trống', 400, 'VALIDATION_ERROR');
   }
 
-  const cleanEmail = email.toLowerCase().trim();
-  const existing = await User.findOne({ email: cleanEmail });
+  const normalizedRole = String(role || 'student').trim().toLowerCase();
+  if (!['student', 'lecturer'].includes(normalizedRole)) {
+    throw new AppError(
+      'Vai trò tạo mới chỉ hỗ trợ Sinh viên (student) hoặc Khoa Ngoại ngữ (lecturer)',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+
+  const existing = await repositories.users.findByEmail(email);
   if (existing) {
-    throw new AppError('Email này đã được sử dụng trong hệ thống', 409, 'CONFLICT');
+    throw new AppError('Email này đã được sử dụng trong hệ thống', 409, 'EMAIL_EXISTS');
   }
 
+  // Tự động sinh mật khẩu tạm ngẫu nhiên
   const temporaryPassword = generateRandomPassword(10);
-  const passwordHash = await User.hashPassword(temporaryPassword);
+  const passwordHash = await bcrypt.hash(temporaryPassword, 10);
 
-  const newUser = await User.create({
-    email: cleanEmail,
-    displayName: displayName.trim(),
+  const newUser = await repositories.users.create({
+    email,
     passwordHash,
-    role: 'student', // Vai trò luôn là student trong MVP
+    displayName,
+    role: normalizedRole,
     status: 'active',
-    mustChangePassword: true,
-    createdBy: createdByAdminId,
+    mustChangePassword: true, // Bắt buộc đổi mật khẩu ở lần đầu
+  });
+
+  await governanceService.logAudit({
+    actor,
+    action: 'user.create',
+    resourceType: 'user',
+    resourceId: newUser.id,
+    summary: `Tạo tài khoản ${normalizedRole === 'lecturer' ? 'Khoa Ngoại ngữ' : 'Sinh viên'}: ${email}`,
+    metadata: { email, displayName, role: normalizedRole },
+    ipAddress,
   });
 
   return {
-    user: newUser.toJSON(),
+    user: toSafeUser(newUser),
     temporaryPassword,
   };
 }
 
-/**
- * Update user status or displayName
- */
-async function updateUser(targetUserId, { displayName, status }, currentAdminId) {
-  const user = await User.findById(targetUserId);
+async function updateUser(id, { displayName, status, role }, actor, ipAddress) {
+  const user = await repositories.users.findById(id);
   if (!user) {
-    throw new AppError('Không tìm thấy tài khoản người dùng', 404, 'NOT_FOUND');
+    throw new AppError('Người dùng không tồn tại', 404, 'USER_NOT_FOUND');
   }
 
-  // Admin cannot disable self
-  if (targetUserId.toString() === currentAdminId.toString()) {
-    if (status && status === 'disabled') {
-      throw new AppError('Quản trị viên không thể tự vô hiệu hóa tài khoản của chính mình', 400, 'VALIDATION_ERROR');
-    }
-  }
-
-  if (displayName && typeof displayName === 'string' && displayName.trim()) {
-    user.displayName = displayName.trim();
-  }
-
-  if (status && ['active', 'disabled'].includes(status) && status !== user.status) {
-    user.status = status;
+  if (actor && actor.id === id) {
     if (status === 'disabled') {
-      // Invalidate existing access tokens
-      user.tokenVersion = (user.tokenVersion || 0) + 1;
-
-      // Revoke all active sessions
-      await Session.updateMany(
-        { userId: user._id, revokedAt: null },
-        { revokedAt: new Date(), revokedReason: 'account_disabled' }
-      );
+      throw new AppError('Không thể tự khóa tài khoản quản trị đang đăng nhập', 400, 'SELF_ACTION_FORBIDDEN');
+    }
+    if (role !== undefined && role !== user.role) {
+      throw new AppError('Không thể tự thay đổi vai trò của chính mình', 400, 'SELF_ACTION_FORBIDDEN');
     }
   }
 
-  await user.save();
-  return user.toJSON();
+  const updates = {};
+  if (displayName !== undefined && displayName.trim().length > 0) {
+    updates.displayName = displayName.trim();
+  }
+
+  if (status !== undefined) {
+    if (!['active', 'disabled'].includes(status)) {
+      throw new AppError('Trạng thái không hợp lệ', 400, 'VALIDATION_ERROR');
+    }
+    updates.status = status;
+    // Nếu vô hiệu hóa tài khoản, tăng token_version để hủy bỏ ngay phiên đăng nhập
+    if (status === 'disabled') {
+      updates.tokenVersion = user.tokenVersion + 1;
+      await repositories.sessions.revokeByUser(id);
+    }
+  }
+
+  const updatedUser = await repositories.users.update(id, updates);
+
+  await governanceService.logAudit({
+    actor,
+    action: status === 'disabled' ? 'user.disable' : status === 'active' ? 'user.enable' : 'user.update',
+    resourceType: 'user',
+    resourceId: id,
+    summary: `Cập nhật tài khoản ${user.email} (${Object.keys(updates).join(', ') || 'không đổi'})`,
+    metadata: { targetEmail: user.email, updates: { displayName: updates.displayName, status: updates.status } },
+    ipAddress,
+  });
+
+  return toSafeUser(updatedUser);
 }
 
-/**
- * Reset student password by admin
- */
-async function resetPassword(targetUserId, currentAdminId) {
-  if (targetUserId.toString() === currentAdminId.toString()) {
-    throw new AppError('Vui lòng sử dụng tính năng Đổi mật khẩu cho tài khoản cá nhân', 400, 'VALIDATION_ERROR');
-  }
-
-  const user = await User.findById(targetUserId);
+async function resetPassword(id, actor, ipAddress) {
+  const user = await repositories.users.findById(id);
   if (!user) {
-    throw new AppError('Không tìm thấy tài khoản người dùng', 404, 'NOT_FOUND');
+    throw new AppError('Người dùng không tồn tại', 404, 'USER_NOT_FOUND');
   }
 
   const temporaryPassword = generateRandomPassword(10);
-  user.passwordHash = await User.hashPassword(temporaryPassword);
-  user.mustChangePassword = true;
-  user.tokenVersion = (user.tokenVersion || 0) + 1;
-  await user.save();
+  const passwordHash = await bcrypt.hash(temporaryPassword, 10);
 
-  // Revoke all existing sessions
-  await Session.updateMany(
-    { userId: user._id, revokedAt: null },
-    { revokedAt: new Date(), revokedReason: 'admin_reset' }
-  );
+  await repositories.users.update(id, {
+    passwordHash,
+    mustChangePassword: true,
+    tokenVersion: user.tokenVersion + 1, // Thu hồi mọi phiên đăng nhập cũ
+  });
+
+  await repositories.sessions.revokeByUser(id);
+
+  await governanceService.logAudit({
+    actor,
+    action: 'user.reset_password',
+    resourceType: 'user',
+    resourceId: id,
+    summary: `Đặt lại mật khẩu cho tài khoản ${user.email}`,
+    metadata: { targetEmail: user.email, targetRole: user.role },
+    ipAddress,
+  });
 
   return {
     temporaryPassword,
+    message: 'Đã đặt lại mật khẩu thành công. Người dùng cần đổi mật khẩu khi đăng nhập.',
   };
 }
 

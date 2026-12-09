@@ -30,8 +30,12 @@ void main() {
       final json = {
         'id': 'topic_1',
         'title': 'Introducing Yourself',
+        'titleVi': 'Giới thiệu bản thân',
         'slug': 'introducing-yourself',
-        'description': 'Mô tả xưởng thiết kế',
+        'category': 'daily_communication',
+        'cefrLevel': 'A1',
+        'description': 'Giúp sinh viên giới thiệu thông tin cá nhân',
+        'learningObjectives': 'Tên, tuổi, quê quán, ngành học',
         'level': 1,
         'order': 1,
         'isDemo': true,
@@ -57,7 +61,12 @@ void main() {
 
       final topic = TopicModel.fromJson(json);
       expect(topic.title, 'Introducing Yourself');
+      expect(topic.titleVi, 'Giới thiệu bản thân');
       expect(topic.slug, 'introducing-yourself');
+      expect(topic.category, 'daily_communication');
+      expect(topic.categoryName, 'Giao tiếp cơ bản');
+      expect(topic.cefrLevel, 'A1');
+      expect(topic.learningObjectives, 'Tên, tuổi, quê quán, ngành học');
       expect(topic.isDemo, true);
       expect(topic.exercises.length, 1);
       expect(topic.exercises.first.type, 'listening_mcq');
@@ -87,6 +96,30 @@ void main() {
       expect(exercise.speaking, isNotNull);
       expect(exercise.speaking!.targetText, 'This facade design optimizes natural daylight and ventilation.');
       expect(exercise.speaking!.maxSeconds, 30);
+    });
+
+    test('ExerciseModel dạng listening parse đầy đủ transcriptEn và transcriptVi song ngữ', () {
+      final json = {
+        'id': 'ex_listen_1',
+        'topicId': 'topic_1',
+        'title': 'Facade Acoustic Analysis',
+        'type': 'listening_mcq',
+        'instructions': 'Listen carefully to the architect discussing insulation',
+        'level': 1,
+        'order': 1,
+        'isDemo': false,
+        'audioUrl': 'https://r2.archy.dev/audios/facade.mp3',
+        'transcript': 'The double-glazed facade prevents external acoustic interference.',
+        'transcriptEn': 'The double-glazed facade prevents external acoustic interference.',
+        'transcriptVi': 'Mặt đứng kính hai lớp giúp ngăn chặn tiếng ồn từ môi trường bên ngoài.',
+      };
+
+      final exercise = ExerciseModel.fromJson(json);
+      expect(exercise.isListening, true);
+      expect(exercise.audioUrl, 'https://r2.archy.dev/audios/facade.mp3');
+      expect(exercise.transcript, 'The double-glazed facade prevents external acoustic interference.');
+      expect(exercise.transcriptEn, 'The double-glazed facade prevents external acoustic interference.');
+      expect(exercise.transcriptVi, 'Mặt đứng kính hai lớp giúp ngăn chặn tiếng ồn từ môi trường bên ngoài.');
     });
 
     test('AttemptModel parse JSON chính xác kết quả chấm bài nghe và giải thích câu hỏi', () {

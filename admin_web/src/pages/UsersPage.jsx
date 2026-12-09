@@ -1,14 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Users,
   UserPlus,
   Search,
   KeyRound,
   Ban,
-  CheckCircle,
+  CheckCircle2,
   Copy,
   Check,
   AlertCircle,
   ShieldAlert,
+  ShieldCheck,
+  RefreshCw,
+  Mail,
+  UserCheck,
+  Lock,
 } from 'lucide-react';
 import { api } from '../core/api/client';
 import Modal from '../components/Modal';
@@ -22,11 +28,13 @@ export default function UsersPage() {
   // Filters
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
 
-  // Create Student Modal State
+  // Create Account Modal State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [newEmail, setNewEmail] = useState('');
   const [newName, setNewName] = useState('');
+  const [newRole, setNewRole] = useState('student');
   const [createSubmitting, setCreateSubmitting] = useState(false);
   const [createError, setCreateError] = useState(null);
 
@@ -35,7 +43,7 @@ export default function UsersPage() {
   const [copied, setCopied] = useState(false);
 
   // Status Confirm Modal State
-  const [statusTarget, setStatusTarget] = useState(null); // { user, nextStatus }
+  const [statusTarget, setStatusTarget] = useState(null);
   const [statusSubmitting, setStatusSubmitting] = useState(false);
 
   // Reset Password Confirm Modal State
@@ -49,6 +57,7 @@ export default function UsersPage() {
       let query = `/admin/users?page=${page}&limit=10`;
       if (search.trim()) query += `&q=${encodeURIComponent(search.trim())}`;
       if (statusFilter) query += `&status=${statusFilter}`;
+      if (roleFilter) query += `&role=${roleFilter}`;
 
       const res = await api.get(query);
       setUsers(res.data.items);
@@ -62,7 +71,7 @@ export default function UsersPage() {
 
   useEffect(() => {
     fetchUsers(1);
-  }, [statusFilter]);
+  }, [statusFilter, roleFilter]);
 
   function handleSearchSubmit(e) {
     e.preventDefault();
@@ -76,21 +85,25 @@ export default function UsersPage() {
 
     try {
       const res = await api.post('/admin/users', {
-        email: newEmail,
-        displayName: newName,
+        email: newEmail.trim(),
+        displayName: newName.trim(),
+        role: newRole,
       });
 
       setIsCreateOpen(false);
       setNewEmail('');
       setNewName('');
+      setNewRole('student');
       setCreatedResult({
         email: res.data.user.email,
         displayName: res.data.user.displayName,
+        role: res.data.user.role,
         temporaryPassword: res.data.temporaryPassword,
+        type: 'create',
       });
       fetchUsers(1);
     } catch (err) {
-      setCreateError(err.message || 'Không thể tạo tài khoản');
+      setCreateError(err.message || 'Lỗi khi tạo tài khoản sinh viên');
     } finally {
       setCreateSubmitting(false);
     }
@@ -104,10 +117,11 @@ export default function UsersPage() {
       await api.patch(`/admin/users/${statusTarget.user.id}`, {
         status: statusTarget.nextStatus,
       });
+
       setStatusTarget(null);
       fetchUsers(pagination.page);
     } catch (err) {
-      alert(err.message || 'Không thể cập nhật trạng thái');
+      alert(err.message || 'Không thể cập nhật trạng thái tài khoản');
     } finally {
       setStatusSubmitting(false);
     }
@@ -119,36 +133,50 @@ export default function UsersPage() {
 
     try {
       const res = await api.post(`/admin/users/${resetTarget.id}/reset-password`);
+      const user = resetTarget;
       setResetTarget(null);
       setCreatedResult({
-        email: resetTarget.email,
-        displayName: resetTarget.displayName,
+        email: user.email,
+        displayName: user.displayName,
         temporaryPassword: res.data.temporaryPassword,
+        type: 'reset',
       });
-      fetchUsers(pagination.page);
     } catch (err) {
-      alert(err.message || 'Không thể reset mật khẩu');
+      alert(err.message || 'Không thể đặt lại mật khẩu');
     } finally {
       setResetSubmitting(false);
     }
   }
 
-  function handleCopyPassword(password) {
-    navigator.clipboard.writeText(password);
+  function handleCopyPassword() {
+    if (!createdResult?.temporaryPassword) return;
+    navigator.clipboard.writeText(createdResult.temporaryPassword);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
 
+  const stats = {
+    total: pagination.total || users.length,
+    active: users.filter((u) => u.status === 'active').length,
+    disabled: users.filter((u) => u.status === 'disabled').length,
+  };
+
   return (
     <div>
+      {/* Header trang */}
       <div className="page-header">
         <div>
-          <h1 className="page-title">Quản lý Tài khoản</h1>
-          <p className="page-subtitle">Quản trị danh sách sinh viên, cấp tài khoản và bảo mật quyền truy cập</p>
+          <h1 className="page-title">
+            <Users size={28} color="var(--primary)" />
+            <span>Quản lý Tài khoản Hệ thống</span>
+          </h1>
+          <p className="page-subtitle">
+            Cấp tài khoản Sinh viên hoặc Khoa Ngoại ngữ kèm mật khẩu tạm thời, khóa tài khoản hoặc khôi phục mật khẩu.
+          </p>
         </div>
-        <button className="btn btn-primary" onClick={() => setIsCreateOpen(true)}>
+        <button onClick={() => setIsCreateOpen(true)} className="btn btn-primary">
           <UserPlus size={18} />
-          <span>Cấp tài khoản Sinh viên</span>
+          <span>Cấp tài khoản mới</span>
         </button>
       </div>
 
@@ -159,353 +187,457 @@ export default function UsersPage() {
         </div>
       )}
 
-      {/* Filter and Search Bar */}
-      <div className="card" style={{ marginBottom: '20px' }}>
-        <div style={{ padding: '16px 20px', display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <form onSubmit={handleSearchSubmit} style={{ display: 'flex', gap: '8px', flex: 1, minWidth: '280px' }}>
-            <div style={{ position: 'relative', width: '100%' }}>
+      {/* Thẻ thống kê */}
+      <div className="stats-grid">
+        <div className="stat-card">
+          <div className="stat-icon">
+            <Users size={26} />
+          </div>
+          <div>
+            <div className="stat-label">Tổng số tài khoản</div>
+            <div className="stat-value">{stats.total}</div>
+          </div>
+        </div>
+
+        <div className="stat-card">
+          <div className="stat-icon emerald">
+            <UserCheck size={26} />
+          </div>
+          <div>
+            <div className="stat-label">Đang hoạt động</div>
+            <div className="stat-value">{stats.active}</div>
+          </div>
+        </div>
+
+        <div className="stat-card">
+          <div className="stat-icon" style={{ background: 'var(--danger-light)', color: 'var(--danger)' }}>
+            <Ban size={26} />
+          </div>
+          <div>
+            <div className="stat-label">Đã bị khóa</div>
+            <div className="stat-value">{stats.disabled}</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Thanh tìm kiếm & bộ lọc */}
+      <div className="card" style={{ marginBottom: '24px', padding: '16px 20px' }}>
+        <form onSubmit={handleSearchSubmit} className="filter-bar" style={{ margin: 0 }}>
+          <div className="filter-group">
+            <div className="search-input-wrapper">
+              <Search size={18} />
               <input
                 type="text"
-                className="form-input"
-                placeholder="Tìm theo tên hoặc email..."
+                placeholder="Tìm theo email hoặc họ tên..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                className="form-control"
               />
             </div>
-            <button type="submit" className="btn btn-secondary">
-              <Search size={16} />
-              <span>Tìm</span>
-            </button>
-          </form>
 
-          <div style={{ width: '180px' }}>
             <select
-              className="form-select"
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              className="form-control"
+              style={{ width: '185px' }}
+            >
+              <option value="">Tất cả vai trò</option>
+              <option value="student">Sinh viên</option>
+              <option value="lecturer">Khoa Ngoại ngữ</option>
+              <option value="admin">Quản trị viên</option>
+            </select>
+
+            <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
+              className="form-control"
+              style={{ width: '180px' }}
             >
               <option value="">Tất cả trạng thái</option>
               <option value="active">Đang hoạt động</option>
-              <option value="disabled">Bị khóa</option>
+              <option value="disabled">Đã khóa</option>
             </select>
+
+            <button type="submit" className="btn btn-secondary btn-sm">
+              Tìm kiếm
+            </button>
           </div>
-        </div>
+
+          <button
+            type="button"
+            onClick={() => fetchUsers(pagination.page)}
+            className="btn btn-secondary btn-sm"
+            disabled={loading}
+          >
+            <RefreshCw size={15} className={loading ? 'spin' : ''} />
+            <span>Làm mới</span>
+          </button>
+        </form>
       </div>
 
-      {/* Users Table */}
-      <div className="card">
-        <div className="table-wrapper">
-          <table className="data-table">
+      {/* Bảng danh sách tài khoản */}
+      <div className="card table-container">
+        {loading && users.length === 0 ? (
+          <div style={{ padding: '60px', textAlign: 'center', color: 'var(--text-muted)' }}>
+            <RefreshCw size={28} className="spin" style={{ display: 'inline-block', marginBottom: '12px', color: 'var(--primary)' }} />
+            <p style={{ fontWeight: 600 }}>Đang tải danh sách tài khoản...</p>
+          </div>
+        ) : users.length === 0 ? (
+          <div style={{ padding: '60px', textAlign: 'center' }}>
+            <Users size={48} style={{ marginBottom: '16px', color: 'var(--text-dim)', opacity: 0.6 }} />
+            <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '6px' }}>
+              Không tìm thấy tài khoản nào
+            </h3>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+              Thử thay đổi bộ lọc hoặc cấp tài khoản sinh viên mới.
+            </p>
+          </div>
+        ) : (
+          <table className="table">
             <thead>
               <tr>
-                <th>Họ và tên</th>
-                <th>Email</th>
-                <th>Vai trò</th>
-                <th>Trạng thái</th>
-                <th>Mật khẩu</th>
-                <th>Ngày tạo</th>
-                <th style={{ textAlign: 'right' }}>Thao tác</th>
+                <th>Họ tên & Email</th>
+                <th style={{ width: '130px', textAlign: 'center' }}>Vai trò</th>
+                <th style={{ width: '150px', textAlign: 'center' }}>Trạng thái</th>
+                <th style={{ width: '160px', textAlign: 'center' }}>Bảo mật</th>
+                <th style={{ width: '150px' }}>Ngày tạo</th>
+                <th style={{ width: '220px', textAlign: 'right' }}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan="7" style={{ textAlign: 'center', padding: '32px', color: 'var(--text-muted)' }}>
-                    Đang tải danh sách tài khoản...
-                  </td>
-                </tr>
-              ) : users.length === 0 ? (
-                <tr>
-                  <td colSpan="7" style={{ textAlign: 'center', padding: '32px', color: 'var(--text-muted)' }}>
-                    Không tìm thấy tài khoản nào phù hợp.
-                  </td>
-                </tr>
-              ) : (
-                users.map((u) => (
+              {users.map((u) => {
+                const isActive = u.status === 'active';
+                const isAdmin = u.role === 'admin';
+
+                return (
                   <tr key={u.id}>
-                    <td style={{ fontWeight: 600 }}>{u.displayName}</td>
-                    <td>{u.email}</td>
                     <td>
-                      <span className={`badge ${u.role === 'admin' ? 'badge-primary' : 'badge-neutral'}`}>
-                        {u.role === 'admin' ? 'Quản trị viên' : 'Sinh viên'}
-                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <div
+                          style={{
+                            width: '40px',
+                            height: '40px',
+                            borderRadius: '12px',
+                            background: isAdmin ? 'var(--primary-gradient)' : 'var(--bg-subtle)',
+                            color: isAdmin ? 'white' : 'var(--primary)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontWeight: 800,
+                            fontSize: '0.95rem',
+                          }}
+                        >
+                          {u.displayName ? u.displayName.charAt(0).toUpperCase() : 'U'}
+                        </div>
+                        <div>
+                          <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '0.95rem' }}>
+                            {u.displayName}
+                          </div>
+                          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                            {u.email}
+                          </div>
+                        </div>
+                      </div>
                     </td>
-                    <td>
-                      <span className={`badge ${u.status === 'active' ? 'badge-success' : 'badge-danger'}`}>
-                        {u.status === 'active' ? 'Hoạt động' : 'Bị khóa'}
-                      </span>
-                    </td>
-                    <td>
-                      {u.mustChangePassword ? (
-                        <span className="badge badge-warning">Cần đổi</span>
+                    <td style={{ textAlign: 'center' }}>
+                      {isAdmin ? (
+                        <span className="badge badge-primary">Quản trị viên</span>
+                      ) : u.role === 'lecturer' ? (
+                        <span className="badge" style={{ backgroundColor: '#ecfdf5', color: '#047857' }}>
+                          Khoa Ngoại ngữ
+                        </span>
                       ) : (
-                        <span style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>Đã thiết lập</span>
+                        <span className="badge" style={{ backgroundColor: 'var(--accent-sky-light)', color: 'var(--accent-sky)' }}>
+                          Sinh viên
+                        </span>
                       )}
                     </td>
-                    <td style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
+                    <td style={{ textAlign: 'center' }}>
+                      {isActive ? (
+                        <span className="badge badge-published">Hoạt động</span>
+                      ) : (
+                        <span className="badge badge-danger">Đã khóa</span>
+                      )}
+                    </td>
+                    <td style={{ textAlign: 'center' }}>
+                      {u.mustChangePassword ? (
+                        <span className="badge badge-draft" title="Chưa đổi mật khẩu lần đầu">
+                          Chưa đổi MK
+                        </span>
+                      ) : (
+                        <span className="badge" style={{ backgroundColor: '#f1f5f9', color: 'var(--text-muted)' }}>
+                          Bình thường
+                        </span>
+                      )}
+                    </td>
+                    <td style={{ fontSize: '0.825rem', color: 'var(--text-muted)' }}>
                       {new Date(u.createdAt).toLocaleDateString('vi-VN')}
                     </td>
                     <td style={{ textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', gap: '6px' }}>
-                        {u.role !== 'admin' && (
-                          <>
-                            <button
-                              className="btn btn-secondary btn-sm"
-                              title="Reset mật khẩu"
-                              onClick={() => setResetTarget(u)}
-                            >
-                              <KeyRound size={14} />
-                              <span>Reset</span>
-                            </button>
+                      {!isAdmin && (
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                          <button
+                            onClick={() => setResetTarget(u)}
+                            className="btn btn-secondary btn-sm"
+                            title="Đặt lại mật khẩu"
+                          >
+                            <KeyRound size={14} />
+                            <span>Đặt lại MK</span>
+                          </button>
 
-                            {u.status === 'active' ? (
-                              <button
-                                className="btn btn-outline-danger btn-sm"
-                                title="Khóa tài khoản"
-                                onClick={() => setStatusTarget({ user: u, nextStatus: 'disabled' })}
-                              >
-                                <Ban size={14} />
-                                <span>Khóa</span>
-                              </button>
-                            ) : (
-                              <button
-                                className="btn btn-secondary btn-sm"
-                                style={{ color: '#059669' }}
-                                title="Kích hoạt lại"
-                                onClick={() => setStatusTarget({ user: u, nextStatus: 'active' })}
-                              >
-                                <CheckCircle size={14} />
-                                <span>Mở khóa</span>
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
+                          {isActive ? (
+                            <button
+                              onClick={() => setStatusTarget({ user: u, nextStatus: 'disabled' })}
+                              className="btn btn-danger btn-sm"
+                              title="Khóa tài khoản"
+                            >
+                              <Ban size={14} />
+                              <span>Khóa</span>
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => setStatusTarget({ user: u, nextStatus: 'active' })}
+                              className="btn btn-success btn-sm"
+                              title="Mở khóa tài khoản"
+                            >
+                              <CheckCircle2 size={14} />
+                              <span>Mở</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </td>
                   </tr>
-                ))
-              )}
+                );
+              })}
             </tbody>
           </table>
-        </div>
-
-        {/* Pagination */}
-        {pagination.totalPages > 1 && (
-          <div style={{ padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border)' }}>
-            <span style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
-              Trang {pagination.page} / {pagination.totalPages} (Tổng: {pagination.total} tài khoản)
-            </span>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button
-                className="btn btn-secondary btn-sm"
-                disabled={pagination.page <= 1}
-                onClick={() => fetchUsers(pagination.page - 1)}
-              >
-                Trang trước
-              </button>
-              <button
-                className="btn btn-secondary btn-sm"
-                disabled={pagination.page >= pagination.totalPages}
-                onClick={() => fetchUsers(pagination.page + 1)}
-              >
-                Trang sau
-              </button>
-            </div>
-          </div>
         )}
       </div>
 
-      {/* Modal: Tạo sinh viên */}
+      {/* MODAL CẤP TÀI KHOẢN MỚI */}
       <Modal
         isOpen={isCreateOpen}
         onClose={() => !createSubmitting && setIsCreateOpen(false)}
-        title="Cấp tài khoản Sinh viên mới"
+        title="Cấp Tài khoản mới"
       >
-        {createError && (
-          <div className="alert alert-error">
-            <span>{createError}</span>
-          </div>
-        )}
         <form onSubmit={handleCreateStudent}>
+          {createError && (
+            <div className="alert alert-error">
+              <AlertCircle size={18} />
+              <span>{createError}</span>
+            </div>
+          )}
+
           <div className="form-group">
-            <label className="form-label" htmlFor="studentEmail">Email sinh viên</label>
-            <input
-              id="studentEmail"
-              type="email"
-              className="form-input"
-              required
-              placeholder="kientruc_k65@archy.edu.vn"
-              value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
-            />
+            <label className="form-label form-label-required">Vai trò tài khoản</label>
+            <select
+              value={newRole}
+              onChange={(e) => setNewRole(e.target.value)}
+              className="form-control"
+            >
+              <option value="student">Sinh viên (Ứng dụng học tập Mobile)</option>
+              <option value="lecturer">Khoa Ngoại ngữ (Biên soạn &amp; Kiểm duyệt học liệu Web)</option>
+            </select>
           </div>
 
           <div className="form-group">
-            <label className="form-label" htmlFor="studentName">Họ và tên sinh viên</label>
+            <label className="form-label form-label-required">Họ và tên</label>
             <input
-              id="studentName"
               type="text"
-              className="form-input"
-              required
-              placeholder="Nguyễn Văn An"
+              placeholder={newRole === 'lecturer' ? 'VD: Khoa Ngoại ngữ - Giảng viên A' : 'VD: Đặng Thành Đạt'}
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
+              className="form-control"
+              required
             />
           </div>
 
-          <p style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginBottom: '18px' }}>
-            Hệ thống sẽ tự động tạo mật khẩu tạm thời ngẫu nhiên. Sinh viên bắt buộc phải đổi mật khẩu ở lần đăng nhập đầu tiên.
-          </p>
+          <div className="form-group">
+            <label className="form-label form-label-required">Email đăng nhập</label>
+            <input
+              type="email"
+              placeholder={newRole === 'lecturer' ? 'VD: giangvien@archy.edu.vn' : 'VD: dat_2251220273@dau.edu.vn'}
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              className="form-control"
+              required
+            />
+            <div className="form-hint">
+              Hệ thống sẽ tự động sinh mật khẩu ngẫu nhiên an toàn dùng một lần.
+            </div>
+          </div>
 
-          <div className="modal-footer" style={{ margin: '0 -24px -24px -24px' }}>
+          <div className="modal-footer" style={{ margin: '-28px -28px -28px -28px', marginTop: '16px' }}>
             <button
               type="button"
-              className="btn btn-secondary"
               onClick={() => setIsCreateOpen(false)}
+              className="btn btn-secondary"
               disabled={createSubmitting}
             >
               Hủy
             </button>
             <button type="submit" className="btn btn-primary" disabled={createSubmitting}>
-              {createSubmitting ? 'Đang tạo...' : 'Xác nhận cấp tài khoản'}
+              {createSubmitting ? 'Đang tạo...' : 'Tạo tài khoản'}
             </button>
           </div>
         </form>
       </Modal>
 
-      {/* Modal: Hiển thị mật khẩu tạm sau khi tạo hoặc reset */}
-      <Modal
-        isOpen={Boolean(createdResult)}
-        onClose={() => setCreatedResult(null)}
-        title="Cấp mật khẩu tạm thành công"
-      >
-        {createdResult && (
-          <div>
-            <div className="alert alert-success" style={{ marginBottom: '16px' }}>
-              <CheckCircle size={18} />
-              <span>Tài khoản đã sẵn sàng. Hãy gửi thông tin đăng nhập bên dưới cho sinh viên:</span>
+      {/* MODAL HIỂN THỊ MẬT KHẨU TẠM THỜI (MỘT LẦN DUY NHẤT) */}
+      {createdResult && (
+        <Modal
+          isOpen={Boolean(createdResult)}
+          onClose={() => setCreatedResult(null)}
+          title="Thông tin Tài khoản & Mật khẩu tạm"
+        >
+          <div style={{ textAlign: 'center', marginBottom: '20px' }}>
+            <div
+              style={{
+                width: '56px',
+                height: '56px',
+                borderRadius: '50%',
+                background: 'var(--success-light)',
+                color: 'var(--success)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginBottom: '12px',
+              }}
+            >
+              <CheckCircle2 size={32} />
+            </div>
+            <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '6px' }}>
+              {createdResult.type === 'create' ? 'Cấp tài khoản thành công!' : 'Đặt lại mật khẩu thành công!'}
+            </h3>
+            <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
+              Hãy gửi mật khẩu này cho sinh viên. Mật khẩu này chỉ hiển thị một lần duy nhất tại đây.
+            </p>
+          </div>
+
+          <div
+            style={{
+              padding: '20px',
+              background: 'var(--bg-subtle)',
+              borderRadius: 'var(--radius-lg)',
+              border: '1.5px solid var(--border)',
+              marginBottom: '20px',
+            }}
+          >
+            <div style={{ marginBottom: '12px' }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)' }}>HỌ VÀ TÊN</div>
+              <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                {createdResult.displayName}
+              </div>
             </div>
 
-            <div style={{ backgroundColor: 'var(--bg-subtle)', padding: '16px', borderRadius: '8px', marginBottom: '16px' }}>
-              <div style={{ fontSize: '0.875rem', marginBottom: '6px' }}>
-                <strong>Tên sinh viên:</strong> {createdResult.displayName}
+            <div style={{ marginBottom: '16px' }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)' }}>EMAIL ĐĂNG NHẬP</div>
+              <div style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--primary)' }}>
+                {createdResult.email}
               </div>
-              <div style={{ fontSize: '0.875rem', marginBottom: '12px' }}>
-                <strong>Email đăng nhập:</strong> {createdResult.email}
-              </div>
+            </div>
 
-              <div style={{ fontSize: '0.875rem', fontWeight: 600, marginBottom: '6px' }}>
-                Mật khẩu tạm thời:
+            <div>
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '6px' }}>
+                MẬT KHẨU TẠM THỜI
               </div>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <code style={{ fontSize: '1.125rem', letterSpacing: '1px', padding: '8px 12px', background: '#ffffff', border: '1px solid var(--border)', flex: 1 }}>
-                  {createdResult.temporaryPassword}
-                </code>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <input
+                  type="text"
+                  readOnly
+                  value={createdResult.temporaryPassword}
+                  className="form-control"
+                  style={{
+                    fontFamily: 'monospace',
+                    fontSize: '1.1rem',
+                    fontWeight: 700,
+                    letterSpacing: '1px',
+                    backgroundColor: 'white',
+                  }}
+                />
                 <button
                   type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => handleCopyPassword(createdResult.temporaryPassword)}
+                  onClick={handleCopyPassword}
+                  className="btn btn-primary"
+                  style={{ minWidth: '110px' }}
                 >
                   {copied ? <Check size={16} /> : <Copy size={16} />}
                   <span>{copied ? 'Đã sao chép' : 'Sao chép'}</span>
                 </button>
               </div>
             </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#b45309', fontSize: '0.8125rem' }}>
-              <ShieldAlert size={16} />
-              <span>Lưu ý: Mật khẩu này chỉ xuất hiện MỘT LẦN duy nhất tại đây.</span>
-            </div>
-
-            <div className="modal-footer" style={{ margin: '20px -24px -24px -24px' }}>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => setCreatedResult(null)}
-              >
-                Đã lưu thông tin
-              </button>
-            </div>
           </div>
-        )}
-      </Modal>
 
-      {/* Modal: Xác nhận khóa tài khoản */}
-      <Modal
-        isOpen={Boolean(statusTarget)}
-        onClose={() => !statusSubmitting && setStatusTarget(null)}
-        title={statusTarget?.nextStatus === 'disabled' ? 'Xác nhận khóa tài khoản' : 'Xác nhận mở khóa tài khoản'}
-      >
-        {statusTarget && (
-          <div>
-            <p style={{ fontSize: '0.925rem', marginBottom: '16px' }}>
-              {statusTarget.nextStatus === 'disabled' ? (
-                <>
-                  Bạn có chắc chắn muốn khóa tài khoản của sinh viên <strong>{statusTarget.user.displayName}</strong> ({statusTarget.user.email})?
-                  Sau khi khóa, mọi phiên đăng nhập của sinh viên này sẽ bị thu hồi ngay lập tức.
-                </>
-              ) : (
-                <>
-                  Bạn có chắc chắn muốn kích hoạt lại tài khoản cho sinh viên <strong>{statusTarget.user.displayName}</strong>?
-                </>
-              )}
-            </p>
-
-            <div className="modal-footer" style={{ margin: '0 -24px -24px -24px' }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setStatusTarget(null)}
-                disabled={statusSubmitting}
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                className={`btn ${statusTarget.nextStatus === 'disabled' ? 'btn-danger' : 'btn-primary'}`}
-                onClick={handleConfirmStatusChange}
-                disabled={statusSubmitting}
-              >
-                {statusSubmitting ? 'Đang xử lý...' : statusTarget.nextStatus === 'disabled' ? 'Xác nhận khóa' : 'Xác nhận mở khóa'}
-              </button>
-            </div>
+          <div style={{ textAlign: 'center' }}>
+            <button onClick={() => setCreatedResult(null)} className="btn btn-secondary" style={{ width: '100%' }}>
+              Tôi đã lưu mật khẩu, đóng cửa sổ này
+            </button>
           </div>
-        )}
-      </Modal>
+        </Modal>
+      )}
 
-      {/* Modal: Xác nhận Reset mật khẩu */}
-      <Modal
-        isOpen={Boolean(resetTarget)}
-        onClose={() => !resetSubmitting && setResetTarget(null)}
-        title="Xác nhận Reset mật khẩu"
-      >
-        {resetTarget && (
-          <div>
-            <p style={{ fontSize: '0.925rem', marginBottom: '16px' }}>
-              Hệ thống sẽ sinh một mật khẩu tạm mới cho tài khoản <strong>{resetTarget.displayName}</strong> ({resetTarget.email}) và thu hồi mọi phiên đăng nhập hiện tại.
-            </p>
+      {/* MODAL XÁC NHẬN KHÓA / MỞ KHÓA TÀI KHOẢN */}
+      {statusTarget && (
+        <Modal
+          isOpen={Boolean(statusTarget)}
+          onClose={() => !statusSubmitting && setStatusTarget(null)}
+          title={statusTarget.nextStatus === 'disabled' ? 'Khóa tài khoản sinh viên' : 'Mở khóa tài khoản'}
+        >
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.925rem', marginBottom: '24px', lineHeight: 1.5 }}>
+            Bạn có chắc chắn muốn {statusTarget.nextStatus === 'disabled' ? 'khóa' : 'mở khóa'} tài khoản của sinh viên{' '}
+            <strong>{statusTarget.user.displayName}</strong> ({statusTarget.user.email})?
+          </p>
 
-            <div className="modal-footer" style={{ margin: '0 -24px -24px -24px' }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setResetTarget(null)}
-                disabled={resetSubmitting}
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleConfirmResetPassword}
-                disabled={resetSubmitting}
-              >
-                {resetSubmitting ? 'Đang xử lý...' : 'Xác nhận Reset'}
-              </button>
-            </div>
+          <div className="modal-footer" style={{ margin: '-28px -28px -28px -28px' }}>
+            <button
+              onClick={() => setStatusTarget(null)}
+              className="btn btn-secondary"
+              disabled={statusSubmitting}
+            >
+              Hủy
+            </button>
+            <button
+              onClick={handleConfirmStatusChange}
+              className={`btn ${statusTarget.nextStatus === 'disabled' ? 'btn-danger' : 'btn-success'}`}
+              disabled={statusSubmitting}
+            >
+              {statusSubmitting ? 'Đang xử lý...' : 'Xác nhận'}
+            </button>
           </div>
-        )}
-      </Modal>
+        </Modal>
+      )}
+
+      {/* MODAL XÁC NHẬN ĐẶT LẠI MẬT KHẨU */}
+      {resetTarget && (
+        <Modal
+          isOpen={Boolean(resetTarget)}
+          onClose={() => !resetSubmitting && setResetTarget(null)}
+          title="Đặt lại mật khẩu sinh viên"
+        >
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.925rem', marginBottom: '24px', lineHeight: 1.5 }}>
+            Hệ thống sẽ tạo một mật khẩu ngẫu nhiên mới cho sinh viên{' '}
+            <strong>{resetTarget.displayName}</strong>. Tất cả các phiên đăng nhập cũ sẽ bị thu hồi.
+          </p>
+
+          <div className="modal-footer" style={{ margin: '-28px -28px -28px -28px' }}>
+            <button
+              onClick={() => setResetTarget(null)}
+              className="btn btn-secondary"
+              disabled={resetSubmitting}
+            >
+              Hủy
+            </button>
+            <button
+              onClick={handleConfirmResetPassword}
+              className="btn btn-primary"
+              disabled={resetSubmitting}
+            >
+              {resetSubmitting ? 'Đang tạo mật khẩu...' : 'Xác nhận đặt lại'}
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

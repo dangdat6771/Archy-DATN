@@ -85,7 +85,7 @@ async function logout(req, res, next) {
     const tokenFromCookie = req.cookies && req.cookies.refreshToken;
     const tokenFromBody = req.body && req.body.refreshToken;
     const refreshToken = tokenFromCookie || tokenFromBody;
-    const userId = req.user ? req.user._id : null;
+    const userId = req.user ? req.user.id : null;
 
     const result = await authService.logout({ refreshToken, userId });
     clearRefreshTokenCookie(res);
@@ -104,7 +104,7 @@ async function getMe(req, res, next) {
     res.status(200).json({
       success: true,
       data: {
-        user: req.user.toJSON(),
+        user: req.user,
       },
     });
   } catch (error) {
@@ -123,13 +123,15 @@ async function updateMe(req, res, next) {
       throw new AppError('Tên hiển thị không được vượt quá 80 ký tự', 400, 'VALIDATION_ERROR');
     }
 
-    req.user.displayName = displayName.trim();
-    await req.user.save();
+    const user = await authService.updateProfile({
+      userId: req.user.id,
+      displayName: displayName.trim(),
+    });
 
     res.status(200).json({
       success: true,
       data: {
-        user: req.user.toJSON(),
+        user,
       },
     });
   } catch (error) {
@@ -143,7 +145,7 @@ async function changePassword(req, res, next) {
     const tokenFromCookie = req.cookies && req.cookies.refreshToken;
 
     const result = await authService.changePassword({
-      userId: req.user._id,
+      userId: req.user.id,
       currentPassword,
       newPassword,
       clientType: tokenFromCookie ? 'web' : clientType,

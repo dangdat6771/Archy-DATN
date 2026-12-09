@@ -16,11 +16,13 @@ async function listUsers(req, res, next) {
 
 async function createStudent(req, res, next) {
   try {
-    const { email, displayName } = req.body;
+    const { email, displayName, role } = req.body;
     const result = await userService.createStudent({
       email,
       displayName,
-      createdByAdminId: req.user._id,
+      role,
+      actor: req.user,
+      ipAddress: req.ip,
     });
 
     res.status(201).json({
@@ -35,12 +37,13 @@ async function createStudent(req, res, next) {
 async function updateUser(req, res, next) {
   try {
     const { id } = req.params;
-    const { displayName, status } = req.body;
+    const { displayName, status, role } = req.body;
 
     const result = await userService.updateUser(
       id,
-      { displayName, status },
-      req.user._id
+      { displayName, status, role },
+      req.user,
+      req.ip
     );
 
     res.status(200).json({
@@ -57,7 +60,7 @@ async function updateUser(req, res, next) {
 async function resetPassword(req, res, next) {
   try {
     const { id } = req.params;
-    const result = await userService.resetPassword(id, req.user._id);
+    const result = await userService.resetPassword(id, req.user, req.ip);
 
     res.status(200).json({
       success: true,
